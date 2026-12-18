@@ -23,10 +23,20 @@ class AgentSettings:
 
 @dataclass(frozen=True)
 class WebSettings:
-    pilot_admin_url: str = "http://127.0.0.1:7001"
+    # The bench's admin.port in bench.toml.
+    pilot_admin_port: int = 7000
+    # Set only when Pilot's Admin is somewhere else; replaces the port.
+    pilot_admin_url: str = ""
     secret_path: str = "/var/lib/harbor-web/secret"
     session_hours: int = 12
     secure_cookie: bool = False
+
+    @property
+    def pilot_admin_urls(self) -> tuple[str, ...]:
+        """Where to look for Pilot's Admin. Pilot moves it to the next port in production."""
+        if self.pilot_admin_url:
+            return (self.pilot_admin_url,)
+        return tuple(f"http://127.0.0.1:{port}" for port in (self.pilot_admin_port + 1, self.pilot_admin_port))
 
 
 @dataclass(frozen=True)

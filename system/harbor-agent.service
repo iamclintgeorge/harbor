@@ -1,7 +1,8 @@
 [Unit]
 Description=Harbor host agent (runs Docker Compose apps for harbor-web)
 After=docker.service network-online.target
-Requires=docker.service
+# Not Requires: stopping Docker would stop the agent too, and starting Docker would not bring it back.
+Wants=docker.service
 
 [Service]
 Type=simple

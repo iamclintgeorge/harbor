@@ -55,7 +55,7 @@ def test_routed_deploy_binds_loopback_and_writes_vhost_and_mdns(harbor, settings
     assert config["upstream_port"] == 20000 and config["ports"] == [] and config["subdomain"] == "whoami"
     assert "proxy_pass http://127.0.0.1:20000;" in conf(settings, "harbor-whoami").read_text()
     assert published(harbor) == {"harbor.box.local": "192.168.1.20", "whoami.box.local": "192.168.1.20"}
-    assert {"nginx-t", "systemctl-reload"} <= set(runner.commands())
+    assert {"nginx-t", "systemctl-reload-or-restart"} <= set(runner.commands())
 
 
 def test_second_app_gets_the_next_upstream_port(harbor):
@@ -86,13 +86,13 @@ def test_subdomain_needs_a_proxy_target(harbor):
 
 def test_failed_nginx_test_rolls_back_and_writes_no_app(harbor, settings, runner):
     runner.failing = {"nginx-t"}
-    reloads = runner.commands().count("systemctl-reload")
+    reloads = runner.commands().count("systemctl-reload-or-restart")
     with pytest.raises(HarborError) as error:
         deploy(harbor)
     assert error.value.code == "proxy_invalid"
     assert not conf(settings, "harbor-whoami").exists()
     assert not (harbor.apps_dir / "whoami").exists()
-    assert runner.commands().count("systemctl-reload") == reloads
+    assert runner.commands().count("systemctl-reload-or-restart") == reloads
 
 
 def test_failed_nginx_test_restores_the_previous_file(router, settings, runner):
@@ -105,9 +105,9 @@ def test_failed_nginx_test_restores_the_previous_file(router, settings, runner):
 
 def test_unchanged_vhost_does_not_reload(router, runner):
     router.proxy.apply("harbor-x", "same\n")
-    count = runner.commands().count("systemctl-reload")
+    count = runner.commands().count("systemctl-reload-or-restart")
     router.proxy.apply("harbor-x", "same\n")
-    assert runner.commands().count("systemctl-reload") == count
+    assert runner.commands().count("systemctl-reload-or-restart") == count
 
 
 def test_missing_pilot_lock_is_never_created(router, settings):
@@ -193,3 +193,11 @@ def test_default_hostname_style_is_flat(tmp_path):
 def test_prepare_writes_the_dashboard_vhost_and_stopped_page(harbor, settings):
     assert "proxy_pass http://127.0.0.1:7100;" in conf(settings, "harbor-ui").read_text()
     assert (Path(settings.routing.www_dir) / "__harbor/stopped.html").exists()
+
+
+def test_unknown_hosts_get_their_own_answer_without_claiming_the_default(harbor, settings):
+    files = sorted(path.name for path in Path(settings.routing.nginx_conf_dir).glob("harbor-*.conf"))
+    assert files[0] == "harbor-00-unknown.conf"
+    content = conf(settings, "harbor-00-unknown").read_text()
+    assert "return 404" in content
+    assert "default_server" not in content

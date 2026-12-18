@@ -8,15 +8,20 @@ from pathlib import Path
 from harbor.core.client import AgentClient
 from harbor.core.errors import HarborError
 from harbor.core.settings import Settings
+from harbor.dev import DevServer, is_checkout
+from harbor.services import SystemdServices
 
-NAME_VERBS = ("status", "start", "stop", "update")
+NAME_VERBS = ("status", "update")
+SERVICE_VERBS = ("start", "stop")
 
 
 def main(argv: list[str] | None = None) -> int:
     """`harbor <verb>`: a thin client over the agent socket. Needs root or the harbor group."""
     arguments = _parser().parse_args(argv)
-    client = AgentClient(Settings.load().agent.socket_path)
     try:
+        if arguments.verb in SERVICE_VERBS and not arguments.name:
+            return getattr(_get_services(), arguments.verb)()
+        client = AgentClient(Settings.load().agent.socket_path)
         if arguments.verb == "logs" and arguments.follow:
             return _follow(client, arguments)
         result = client.call(_get_verb(arguments), **_verb_args(arguments))
@@ -29,6 +34,10 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _get_services() -> DevServer | SystemdServices:
+    return DevServer() if is_checkout() else SystemdServices(Settings.load())
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="harbor")
     verbs = parser.add_subparsers(dest="verb", required=True)
@@ -37,6 +46,9 @@ def _parser() -> argparse.ArgumentParser:
     verbs.add_parser("list", help="Installed apps")
     verbs.add_parser("hardware", help="CPU, memory, GPU and swap of this server")
     verbs.add_parser("stats", help="Memory and CPU per app").add_argument("name", nargs="?")
+    for verb in SERVICE_VERBS:
+        service = verbs.add_parser(verb, help=f"{verb.capitalize()} Harbor, or one app")
+        service.add_argument("name", nargs="?", help="An installed app; without it, Harbor itself")
     for verb in NAME_VERBS:
         verbs.add_parser(verb).add_argument("name")
     remove = verbs.add_parser("remove")

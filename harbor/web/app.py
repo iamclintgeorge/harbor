@@ -23,7 +23,7 @@ def create_app(
     app = Flask(__name__, static_folder=None)
     app.extensions["harbor_settings"] = settings
     app.extensions["harbor_agent"] = agent or AgentClient(settings.agent.socket_path)
-    app.extensions["harbor_pilot_login"] = pilot_login or PilotLogin(settings.web.pilot_admin_url)
+    app.extensions["harbor_pilot_login"] = pilot_login or PilotLogin(*settings.web.pilot_admin_urls)
     app.extensions["harbor_sessions"] = sessions or SessionSigner.from_file(
         settings.web.secret_path, settings.web.session_hours * 3600
     )
