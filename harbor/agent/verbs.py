@@ -307,7 +307,7 @@ class DesktopList(Verb):
     name = "desktop_list"
 
     def run(self, harbor, args):
-        return harbor.desktop_apps.list()
+        return harbor.desktop_apps.get_status()
 
 
 class DesktopOpen(Verb):

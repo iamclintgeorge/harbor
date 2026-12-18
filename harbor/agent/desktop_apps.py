@@ -65,10 +65,13 @@ class DesktopApps:
         self.runner = runner
         self._lock = threading.Lock()
 
-    def list(self) -> list[dict]:
-        return [
+    def get_status(self) -> dict:
+        """The apps, and whether somebody is using the screen, for a desktop that locks when idle: it
+        can't see the mouse and keyboard in these windows."""
+        apps = [
             {"name": app.name, "title": app.title, "running": self._is_running(app)} for app in self._installed
         ]
+        return {"apps": apps, "in_use": self._display is not None and not self._idle_mark.exists()}
 
     def open(self, name: str) -> dict:
         """Start the app, or bring its window to the front."""
@@ -83,17 +86,17 @@ class DesktopApps:
                 self._start(app, display)
         return {"name": app.name, "running": True}
 
-    def hide_all(self) -> list[dict]:
+    def hide_all(self) -> dict:
         """Minimise every window, so what is behind them shows."""
         for app in self._running:
             self._move_window("minimize", app)
-        return self.list()
+        return self.get_status()
 
-    def close_all(self) -> list[dict]:
+    def close_all(self) -> dict:
         with self._lock:
             for app in self._running:
                 self._run(["systemctl", "stop", app.unit])
-        return self.list()
+        return self.get_status()
 
     def _start(self, app: DesktopApp, display: Path) -> None:
         self.slices.write(DESKTOP_SLICE, self.settings.memory_mb)
@@ -186,6 +189,11 @@ class DesktopApps:
             return None
         found = sorted(Path(self.settings.runtime_dir).glob("wayland-[0-9]"))
         return found[0] if found else None
+
+    @property
+    def _idle_mark(self) -> Path:
+        """The desktop session keeps this file while nobody touches the screen and no video plays."""
+        return Path(self.settings.runtime_dir) / "idle"
 
     def _run(self, argv: list[str], **options) -> subprocess.CompletedProcess:
         return self.runner(

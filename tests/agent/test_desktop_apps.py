@@ -49,14 +49,14 @@ def desktop(tmp_path, system, monkeypatch):
 
 
 def test_open_starts_the_app_under_harbors_slice_away_from_loopback(desktop, system, tmp_path):
-    assert desktop.list() == [{"name": "firefox", "title": "Firefox", "running": False}]
+    assert desktop.get_status()["apps"] == [{"name": "firefox", "title": "Firefox", "running": False}]
     desktop.open("firefox")
     command = next(argv for argv in system.calls if argv[0] == "systemd-run")
     assert "--slice=harbor-Desktop.slice" in command
     assert "--property=IPAddressDeny=localhost" in command
     assert f"--setenv=WAYLAND_DISPLAY={tmp_path}/run/wayland-0" in command
     assert (tmp_path / "homes/firefox").stat().st_mode & 0o777 == 0o700
-    assert desktop.list()[0]["running"] is True
+    assert desktop.get_status()["apps"][0]["running"] is True
 
 
 def test_open_again_focuses_the_window(desktop, system):
@@ -73,7 +73,7 @@ def test_hide_and_close_touch_only_running_apps(desktop, system):
     desktop.open("firefox")
     desktop.hide_all()
     assert ["toplevel", "minimize", "app_id:firefox-esr"] in [argv[1:] for argv in system.calls]
-    assert desktop.close_all()[0]["running"] is False
+    assert desktop.close_all()["apps"][0]["running"] is False
 
 
 def test_open_needs_a_screen_and_a_known_app(desktop, tmp_path):
@@ -86,5 +86,11 @@ def test_open_needs_a_screen_and_a_known_app(desktop, tmp_path):
 
 def test_servers_without_a_desktop_have_no_desktop_apps(system):
     desktop = DesktopApps(DesktopSettings(), Slices("/unused", False), system)
-    assert desktop.list() == []
+    assert desktop.get_status() == {"apps": [], "in_use": False}
     assert system.calls == []
+
+
+def test_the_screen_is_in_use_until_the_session_marks_it_idle(desktop, tmp_path):
+    assert desktop.get_status()["in_use"] is True
+    (tmp_path / "run/idle").touch()
+    assert desktop.get_status()["in_use"] is False
