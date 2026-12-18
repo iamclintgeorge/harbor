@@ -23,6 +23,7 @@ main() {
     write_config
     enable_nginx
     install_units
+    allow_pilot_logs
     start_units
     install_command
     [ "$IMAGE" -eq 1 ] || "$PREFIX/venv/bin/harbor" start
@@ -160,6 +161,14 @@ install_units() {
     # Installed off; Harbor's settings switch nightly snapshots on.
     install -m 0644 "$SOURCE_DIR/system/harbor-backup.service" "$SYSTEMD_DIR/harbor-backup.service"
     install -m 0644 "$SOURCE_DIR/system/harbor-backup.timer" "$SYSTEMD_DIR/harbor-backup.timer"
+}
+
+# nginx checks its whole config before each change, and for that it opens Pilot's log files for writing.
+allow_pilot_logs() {
+    local lock
+    lock="$("$PREFIX/venv/bin/python" -c 'from harbor.core.settings import Settings; print(Settings.load("/etc/harbor/harbor.toml").routing.nginx_lock_path)')"
+    install -d -m 0755 "$SYSTEMD_DIR/harbor-agent.service.d"
+    printf '[Service]\nReadWritePaths=-%s\n' "${lock%/benches/*}" > "$SYSTEMD_DIR/harbor-agent.service.d/pilot.conf"
 }
 
 start_units() {
