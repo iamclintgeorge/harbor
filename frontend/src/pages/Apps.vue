@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { Badge, Button, Dropdown, ErrorMessage, LoadingText, Select, TextInput, dialog, toast, useCall } from 'frappe-ui'
+import AppLogo from '@/components/AppLogo.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Notice from '@/components/common/Notice.vue'
 import StickyToolbar from '@/components/common/StickyToolbar.vue'
@@ -154,7 +155,10 @@ onBeforeUnmount(() => window.clearInterval(timer))
     <ErrorMessage v-else-if="apps.error" :message="errorMessage(apps.error)" />
     <Table v-else-if="rows.length" :columns="columns" :rows="rows">
       <template #name="{ row }">
-        <router-link :to="{ name: 'App', params: { name: row.app.name } }" class="font-medium text-ink-gray-8">{{ row.app.name }}</router-link>
+        <router-link :to="{ name: 'App', params: { name: row.app.name } }" class="flex w-fit items-center gap-2.5 font-medium text-ink-gray-8">
+          <AppLogo :name="row.app.name" :catalog-app="row.app.catalog_app" class="size-4" />
+          {{ row.app.name }}
+        </router-link>
       </template>
       <template #status="{ row }">
         <StatusDot :status="row.app.status" />

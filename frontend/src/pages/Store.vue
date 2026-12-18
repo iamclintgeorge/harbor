@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Badge, Button, ErrorMessage, LoadingText, Select, TextInput, Tooltip, toast, useCall } from 'frappe-ui'
+import AppLogo from '@/components/AppLogo.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import StickyToolbar from '@/components/common/StickyToolbar.vue'
 import InstallAppDialog from '@/components/InstallAppDialog.vue'
@@ -14,7 +15,6 @@ const category = ref('')
 const selected = ref<string | null>(null)
 const showInstall = ref(false)
 const support = ref('supported')
-const failedLogos = ref(new Set<string>())
 
 const sync = useCall({
   url: '/api/v1/catalog/sync',
@@ -103,17 +103,7 @@ function open(app: CatalogApp) {
           @keydown.enter="open(app)"
         >
           <div class="flex items-center gap-3">
-            <img
-              v-if="!failedLogos.has(app.id)"
-              :src="`/api/v1/catalog/apps/${app.id}/logo`"
-              alt=""
-              class="size-6 shrink-0 rounded-4 object-cover"
-              loading="lazy"
-              @error="failedLogos.add(app.id)"
-            />
-            <span v-else class="grid size-6 shrink-0 place-items-center rounded-4 bg-surface-gray-2 text-xs-medium text-ink-gray-6">
-              {{ app.name.charAt(0).toUpperCase() }}
-            </span>
+            <AppLogo :name="app.name" :catalog-app="app.id" class="size-6" />
             <h3 class="min-w-0 flex-1 truncate text-base-medium text-ink-gray-8">{{ app.name }}</h3>
             <Tooltip v-if="app.problems.length" :text="app.problems[0]">
               <span class="lucide-triangle-alert size-4 text-ink-amber-6" role="img" aria-label="Harbor can't install this app yet" />
