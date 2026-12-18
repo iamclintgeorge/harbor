@@ -68,6 +68,9 @@ class RoutingSettings:
     www_dir: str = "/var/lib/harbor/www"
     preferences_path: str = "/var/lib/harbor/preferences.toml"
     web_port: int = 7100
+    # Names for a browser on this server's own screen, such as Box GUI: <app>.<desktop_domain>.
+    # Empty on servers without one.
+    desktop_domain: str = ""
     upstream_ports: tuple[int, int] = (20000, 29999)
     certbot: str = "/usr/bin/certbot"
     openssl: str = "/usr/bin/openssl"

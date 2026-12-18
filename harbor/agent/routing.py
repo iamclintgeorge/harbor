@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from pathlib import Path
 
 from harbor.agent.certificates import Certificates
@@ -32,6 +33,7 @@ class Router:
         www_dir: str,
         web_port: int,
         certificates: Certificates,
+        desktop_domain: str = "",
     ):
         self.preferences = preferences
         self.proxy = proxy
@@ -40,6 +42,7 @@ class Router:
         self.www_dir = Path(www_dir)
         self.web_port = web_port
         self.certificates = certificates
+        self.desktop_domain = desktop_domain
 
     def get_hostnames(self, label: str) -> list[str]:
         """The LAN name for a label, if LAN names are on."""
@@ -55,13 +58,32 @@ class Router:
     def get_app_names(self, config: dict) -> Hostnames:
         if not config.get("subdomain"):
             return Hostnames([], [])
-        return self.get_names(config["subdomain"], config.get("public", False), config["name"])
+        names = self.get_names(config["subdomain"], config.get("public", False), config["name"])
+        return replace(names, desktop=self.get_desktop_hostnames(config["name"]))
+
+    def get_desktop_hostnames(self, name: str) -> tuple[str, ...]:
+        """By app name, not subdomain: apps that only publish a port have no subdomain."""
+        return (f"{name}.{self.desktop_domain}",) if self.desktop_domain else ()
 
     def get_ui_names(self) -> Hostnames:
         return self.get_names(UI_LABEL, self.preferences.get().dashboard_public, UI_NAME)
 
     def get_url(self, config: dict) -> str | None:
         return _best_url(self.get_app_names(config))
+
+    def get_desktop_url(self, config: dict) -> str | None:
+        """Where a browser on this server's own screen opens the app. Without nginx it goes straight to
+        the port, which that browser can reach even when it is bound to loopback."""
+        hostnames = self.get_desktop_hostnames(config["name"])
+        if not hostnames:
+            return None
+        if config.get("subdomain"):
+            port = None if self.proxy.is_available else config["upstream_port"]
+        elif config.get("ports"):
+            port = config["ports"][0]
+        else:
+            return None
+        return f"http://{hostnames[0]}/" if port is None else f"http://{hostnames[0]}:{port}/"
 
     def get_dashboard_url(self) -> str | None:
         """Through nginx when it is installed, otherwise the .local name on harbor-web's own port."""
@@ -77,7 +99,7 @@ class Router:
         hostnames = self.get_names(subdomain, public, name).all
         if not hostnames:
             raise Invalid("no_hostname", "Turn on LAN names in Settings before giving an app a subdomain.")
-        self.check_foreign(hostnames)
+        self.check_foreign([*hostnames, *self.get_desktop_hostnames(name)])
 
     def check_foreign(self, hostnames: list[str]) -> None:
         self.proxy.require_available()

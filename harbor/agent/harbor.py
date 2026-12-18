@@ -93,6 +93,7 @@ class Harbor:
             settings.routing.www_dir,
             settings.routing.web_port,
             Certificates(settings.routing),
+            settings.routing.desktop_domain,
         )
         self.public = PublicAccess(self)
         self.hardware = Hardware(self.host, self.budget, settings.hardware)
@@ -126,6 +127,7 @@ class Harbor:
     def get_status(self, deployment: Deployment, detail: bool = False) -> dict:
         status = deployment.get_status(detail)
         status["url"] = self.router.get_url(deployment.config)
+        status["desktop_url"] = self.router.get_desktop_url(deployment.config)
         return status
 
     def get_info(self) -> dict:

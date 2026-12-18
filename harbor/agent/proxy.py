@@ -28,15 +28,22 @@ COMMAND_TIMEOUT = 60
 
 @dataclass(frozen=True)
 class Hostnames:
-    """The names one vhost answers to. `certificate` is (fullchain, key) once the public names have one."""
+    """The names one vhost answers to. `certificate` is (fullchain, key) once the public names have one.
+    `desktop` names work only in a browser on this server itself."""
 
     lan: list[str]
     public: list[str]
     certificate: tuple[str, str] | None = None
+    desktop: tuple[str, ...] = ()
+
+    @property
+    def local(self) -> list[str]:
+        """Names that never get a certificate."""
+        return [*self.lan, *self.desktop]
 
     @property
     def all(self) -> list[str]:
-        return [*self.lan, *self.public]
+        return [*self.local, *self.public]
 
 
 class ProxyConfig:
@@ -73,12 +80,12 @@ class ProxyConfig:
 
     def _servers(self, names: Hostnames, body: str) -> str:
         """Without a certificate every name is served over HTTP. With one, public names move to HTTPS
-        and their HTTP server only answers ACME challenges and redirects; .local names stay on HTTP."""
+        and their HTTP server only answers ACME challenges and redirects; local names stay on HTTP."""
         if names.certificate is None or not names.public:
-            return self._http([*names.lan, *names.public], body)
+            return self._http(names.all, body)
         servers = [self._http(names.public, render("redirect.conf"))]
-        if names.lan:
-            servers.insert(0, self._http(names.lan, body))
+        if names.local:
+            servers.insert(0, self._http(names.local, body))
         certificate, key = names.certificate
         servers.append(
             render(
