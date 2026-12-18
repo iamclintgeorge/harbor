@@ -60,6 +60,7 @@ sudo ./install.sh --install-docker
 | `--pilot-port` | `admin.port` from the `bench.toml` of the bench whose password you sign in with. Defaults to the first bench |
 | `--pilot-url` | Only when Pilot's Admin is not on this server's loopback address |
 | `--install-docker` | Install Docker from Docker's own apt repository if it is missing |
+| `--image` | Building an OS image: install and enable everything, start nothing |
 
 The installer waits until Harbor answers and prints its address. Sign in with your Pilot admin password. To change an option later, run the installer again with it; your other settings stay.
 

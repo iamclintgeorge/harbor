@@ -11,6 +11,7 @@ PILOT_URL=""
 PILOT_PORT=""
 PILOT_HOME=""
 INSTALL_DOCKER=0
+IMAGE=0
 
 main() {
     parse_arguments "$@"
@@ -22,8 +23,9 @@ main() {
     write_config
     enable_nginx
     install_units
+    start_units
     install_command
-    "$PREFIX/venv/bin/harbor" start
+    [ "$IMAGE" -eq 1 ] || "$PREFIX/venv/bin/harbor" start
 }
 
 parse_arguments() {
@@ -33,6 +35,8 @@ parse_arguments() {
             --pilot-port) PILOT_PORT="$2"; shift 2 ;;
             --pilot-home) PILOT_HOME="$2"; shift 2 ;;
             --install-docker) INSTALL_DOCKER=1; shift ;;
+            # Building an OS image: nothing is running here, so only install and enable.
+            --image) IMAGE=1; shift ;;
             *) fail "Unknown option: $1" ;;
         esac
     done
@@ -44,7 +48,7 @@ require_root() {
 
 require_host() {
     command -v systemctl >/dev/null || fail "Harbor needs systemd."
-    [ -f /sys/fs/cgroup/cgroup.controllers ] || fail "Harbor needs cgroup v2 to cap app memory and CPU."
+    [ "$IMAGE" -eq 1 ] || [ -f /sys/fs/cgroup/cgroup.controllers ] || fail "Harbor needs cgroup v2 to cap app memory and CPU."
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || fail "Harbor needs Python 3.11 or newer."
     python3 -c 'import venv' 2>/dev/null || fail "Install python3-venv first."
     [ -f "$SOURCE_DIR/harbor/web/static/index.html" ] || fail "Build the dashboard first: (cd frontend && npm ci && npm run build)"
@@ -60,6 +64,7 @@ ensure_docker() {
         install_docker_from_docker_repo
         systemctl enable --now docker
     fi
+    [ "$IMAGE" -eq 0 ] || return 0
     local driver
     driver="$(docker info --format '{{.CgroupDriver}}')"
     [ "$driver" = "systemd" ] || fail "Docker uses the $driver cgroup driver; Harbor needs systemd (the default on cgroup v2)."
@@ -144,7 +149,7 @@ install_command() {
 # Pilot's installer turns nginx off until a bench goes to production, but app hostnames need it now.
 enable_nginx() {
     command -v nginx >/dev/null || return 0
-    systemctl enable --now nginx || warn "nginx did not start, so apps get IP:port only. See: journalctl -u nginx -n 50"
+    enable_unit nginx || warn "nginx did not start, so apps get IP:port only. See: journalctl -u nginx -n 50"
 }
 
 install_units() {
@@ -155,12 +160,23 @@ install_units() {
     # Installed off; Harbor's settings switch nightly snapshots on.
     install -m 0644 "$SOURCE_DIR/system/harbor-backup.service" "$SYSTEMD_DIR/harbor-backup.service"
     install -m 0644 "$SOURCE_DIR/system/harbor-backup.timer" "$SYSTEMD_DIR/harbor-backup.timer"
+}
+
+start_units() {
+    enable_unit harbor-catalog.timer
+    enable_unit harbor-agent.service
+    enable_unit harbor-web.service
+}
+
+# Enable a unit and, except in an image build, run its current version.
+enable_unit() {
+    systemctl enable "$1"
+    [ "$IMAGE" -eq 0 ] || return 0
     systemctl daemon-reload
-    systemctl enable --now harbor-agent.service
-    systemctl restart harbor-agent.service
-    systemctl enable --now harbor-web.service
-    systemctl restart harbor-web.service
-    systemctl enable --now harbor-catalog.timer
+    case "$1" in
+        nginx) systemctl start "$1" ;;
+        *) systemctl restart "$1" ;;
+    esac
 }
 
 warn() {
