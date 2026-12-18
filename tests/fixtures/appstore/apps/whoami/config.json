@@ -1,0 +1,3 @@
+{"name": "Whoami", "id": "whoami", "available": true, "port": 8382, "version": "1.10", "categories": ["utilities"],
+ "short_desc": "Tiny HTTP server", "description": "Prints request details.", "form_fields": [],
+ "supported_architectures": ["arm64", "amd64"]}

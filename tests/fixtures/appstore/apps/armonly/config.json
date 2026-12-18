@@ -1,0 +1,1 @@
+{"name": "Arm only", "id": "armonly", "available": true, "port": 8600, "supported_architectures": ["arm64"], "form_fields": []}

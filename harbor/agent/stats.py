@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from harbor.agent.slices import ROOT_SLICE, Slices
+
+UNLIMITED = "max"
+
+
+class CgroupStats:
+    """Memory and CPU per app, read from its systemd slice under harbor.slice. No Docker calls.
+
+    CPU% compares against the previous read of the same slice, kept in memory only:
+    the first read of a slice returns None.
+    """
+
+    def __init__(self, cgroup_root: str = "/sys/fs/cgroup", clock: Callable[[], float] = time.monotonic):
+        self.root = Path(cgroup_root) / ROOT_SLICE
+        self.clock = clock
+        self._samples: dict[str, tuple[float, int]] = {}
+        self._lock = threading.Lock()
+
+    @property
+    def harbor_used_mb(self) -> int | None:
+        current = _read_int(self.root / "memory.current")
+        return None if current is None else current // (1024 * 1024)
+
+    def get_app(self, name: str) -> dict:
+        path = self.root / Slices.app_slice(name)
+        memory = _read_int(path / "memory.current")
+        limit = _read_int(path / "memory.max")
+        return {
+            "name": name,
+            "memory_mb": None if memory is None else round(memory / (1024 * 1024), 1),
+            "memory_limit_mb": None if limit is None else limit // (1024 * 1024),
+            "cpu_percent": self._get_cpu_percent(name, path),
+        }
+
+    def _get_cpu_percent(self, name: str, path: Path) -> float | None:
+        usage = _read_cpu_usage(path / "cpu.stat")
+        if usage is None:
+            return None
+        now = self.clock()
+        with self._lock:
+            previous = self._samples.get(name)
+            self._samples[name] = (now, usage)
+        if previous is None or now <= previous[0]:
+            return None
+        elapsed_usec = (now - previous[0]) * 1_000_000
+        return round(max(usage - previous[1], 0) / elapsed_usec * 100, 1)
+
+
+def _read_int(path: Path) -> int | None:
+    try:
+        text = path.read_text().strip()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    return None if text == UNLIMITED else int(text)
+
+
+def _read_cpu_usage(path: Path) -> int | None:
+    try:
+        lines = path.read_text().splitlines()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    for line in lines:
+        key, _, value = line.partition(" ")
+        if key == "usage_usec":
+            return int(value)
+    return None

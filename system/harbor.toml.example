@@ -1,0 +1,59 @@
+# /etc/harbor/harbor.toml. Every key is optional; these are the defaults.
+
+[agent]
+socket_path = "/run/harbor/harbor.sock"
+apps_dir = "/var/lib/harbor/apps"
+# Snapshots, root:harbor 0640 so the dashboard can offer downloads.
+backups_dir = "/var/lib/harbor/backups"
+web_user = "harbor"
+docker = "/usr/bin/docker"
+use_slices = true
+systemd_dir = "/etc/systemd/system"
+
+[web]
+# A Pilot bench Admin's internal port (admin.port + 1), used only to check passwords.
+pilot_admin_url = "http://127.0.0.1:7001"
+secret_path = "/var/lib/harbor-web/secret"
+session_hours = 12
+secure_cookie = false
+
+[budget]
+# Unset means automatic: reserve max(5.5 GB, 40% of RAM) for Frappe, MariaDB and Redis.
+# reserve_mb = 5632
+# harbor_mb = 2048
+reserve_cpus = 1.0
+# Unset means by host size: 512 MB up to 8 GB of RAM, 1 GB up to 16 GB, 2 GB above.
+# default_app_mb = 512
+default_app_cpus = 1.0
+
+[ports]
+reserved = [22, 80, 443, 3306, 5432, 6379]
+reserved_ranges = [[7000, 7100]]
+
+[routing]
+nginx = "/usr/sbin/nginx"
+nginx_conf_dir = "/etc/nginx/conf.d"
+# Pilot's nginx lock, <pilot home>/benches/.nginx.lock. Harbor opens it read-only and never creates it.
+nginx_lock_path = "/home/frappe/pilot/benches/.nginx.lock"
+# From avahi-utils. Publishes each app's .local name.
+avahi_publish = "/usr/bin/avahi-publish"
+www_dir = "/var/lib/harbor/www"
+# Settings changed from the dashboard (LAN name, ...). Owned by the agent.
+preferences_path = "/var/lib/harbor/preferences.toml"
+web_port = 7100
+upstream_ports = [20000, 29999]
+# Public names get Let's Encrypt certificates named harbor-<app> in the shared letsencrypt folder.
+certbot = "/usr/bin/certbot"
+openssl = "/usr/bin/openssl"
+letsencrypt_dir = "/etc/letsencrypt"
+
+[catalog]
+# Runtipi-format app stores. harbor-web clones them unprivileged, as the harbor user.
+repos = ["https://github.com/runtipi/runtipi-appstore"]
+cache_dir = "/var/lib/harbor-web/catalog"
+git = "/usr/bin/git"
+
+[hardware]
+# zram swap is set up through systemd-zram-generator (apt-get install systemd-zram-generator).
+zram_config = "/etc/systemd/zram-generator.conf"
+zram_generator = "/usr/lib/systemd/system-generators/zram-generator"

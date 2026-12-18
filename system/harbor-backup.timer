@@ -1,0 +1,10 @@
+[Unit]
+Description=Snapshot every Harbor app at 02:00 (switched on from Harbor's settings)
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

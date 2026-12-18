@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "harbor"
+version = "0.1.0"
+description = "Run self-hosted Docker Compose apps next to Pilot, safely."
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+harbor = "harbor.cli:main"
+
+[project.optional-dependencies]
+web = ["flask>=3.0", "gunicorn>=21.2"]
+test = ["pytest>=8.0", "flask>=3.0"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["harbor*"]
+exclude = ["tests*", "frontend*", "specs*"]
+
+[tool.setuptools.package-data]
+"harbor.web" = ["static/**/*"]
+"harbor.agent" = ["templates/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "integration: requires Docker and root on a real host",
+]

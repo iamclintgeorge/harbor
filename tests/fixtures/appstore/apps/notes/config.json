@@ -1,0 +1,10 @@
+{"name": "Notes", "id": "notes", "available": true, "port": 8500, "version": "2.0", "categories": ["productivity"],
+ "short_desc": "Notes with a database", "description": "A notes app.",
+ "form_fields": [
+   {"type": "random", "label": "Database password", "min": 24, "env_variable": "NOTES_DB_PASSWORD"},
+   {"type": "random", "label": "Secret key", "min": 16, "encoding": "hex", "env_variable": "NOTES_SECRET"},
+   {"type": "email", "label": "Admin email", "required": true, "env_variable": "NOTES_ADMIN_EMAIL"},
+   {"type": "boolean", "label": "Allow sign-ups", "env_variable": "NOTES_SIGNUPS"},
+   {"type": "colour", "label": "Theme", "env_variable": "NOTES_THEME"}
+ ],
+ "supported_architectures": ["amd64", "arm64"]}

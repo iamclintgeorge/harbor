@@ -1,0 +1,9 @@
+[Unit]
+Description=Harbor nightly snapshots
+After=harbor-agent.service
+Requires=harbor-agent.service
+
+[Service]
+Type=oneshot
+Environment=HARBOR_CONFIG=/etc/harbor/harbor.toml
+ExecStart=/opt/harbor/venv/bin/harbor backup --all --json

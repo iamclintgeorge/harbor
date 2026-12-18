@@ -1,0 +1,25 @@
+[Unit]
+Description=Harbor dashboard
+After=harbor-agent.service network-online.target
+Wants=harbor-agent.service
+
+[Service]
+Type=simple
+User=harbor
+Group=harbor
+Environment=HARBOR_CONFIG=/etc/harbor/harbor.toml
+ExecStart=/opt/harbor/venv/bin/gunicorn --workers 2 --threads 4 --bind 0.0.0.0:7100 harbor.web.wsgi:app
+Restart=on-failure
+RestartSec=2
+StateDirectory=harbor-web
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=-/run/harbor
+
+[Install]
+WantedBy=multi-user.target

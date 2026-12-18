@@ -1,0 +1,15 @@
+{"schemaVersion": 2, "services": [
+  {"name": "notes", "image": "example/notes:2.0", "isMain": true, "internalPort": 3000,
+   "environment": [{"key": "DATABASE_URL", "value": "postgres://notes:${NOTES_DB_PASSWORD}@notes-db/notes"},
+                   {"key": "PUBLIC_URL", "value": "${APP_PROTOCOL:-http}://${APP_DOMAIN}"}],
+   "volumes": [{"hostPath": "${APP_DATA_DIR}/data/uploads", "containerPath": "/uploads"},
+               {"hostPath": "${ROOT_FOLDER_HOST}/media", "containerPath": "/media", "readOnly": true}],
+   "dependsOn": {"notes-db": {"condition": "service_healthy"}},
+   "addPorts": [{"hostPort": 8501, "containerPort": 9000, "udp": true}]},
+  {"name": "notes-db", "image": "postgres:16",
+   "environment": [{"key": "POSTGRES_PASSWORD", "value": "${NOTES_DB_PASSWORD}"}],
+   "volumes": [{"hostPath": "${APP_DATA_DIR}/data/db", "containerPath": "/var/lib/postgresql/data"},
+               {"hostPath": "${APP_DATA_DIR}/data/init.sh", "containerPath": "/docker-entrypoint-initdb.d/init.sh"}],
+   "healthCheck": {"test": "pg_isready -U $$POSTGRES_USER", "interval": "5s", "retries": 10, "startPeriod": "10s"}}
+],
+ "overrides": [{"architecture": "arm64", "services": [{"name": "notes", "image": "example/notes-arm64:2.0"}]}]}

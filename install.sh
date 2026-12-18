@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PREFIX=/opt/harbor
+CONFIG_DIR=/etc/harbor
+SYSTEMD_DIR=/etc/systemd/system
+HARBOR_USER=harbor
+PILOT_URL="http://127.0.0.1:7001"
+PILOT_HOME=/home/frappe/pilot
+INSTALL_DOCKER=0
+
+main() {
+    parse_arguments "$@"
+    require_root
+    require_host
+    ensure_docker
+    create_user
+    install_package
+    write_config
+    install_units
+    echo "Harbor is running. Open http://$(hostname -I | awk '{print $1}'):7100 and sign in with your Pilot admin password."
+}
+
+parse_arguments() {
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --pilot-url) PILOT_URL="$2"; shift 2 ;;
+            --pilot-home) PILOT_HOME="$2"; shift 2 ;;
+            --install-docker) INSTALL_DOCKER=1; shift ;;
+            *) fail "Unknown option: $1" ;;
+        esac
+    done
+}
+
+require_root() {
+    [ "$(id -u)" -eq 0 ] || fail "Run as root: sudo $0"
+}
+
+require_host() {
+    command -v systemctl >/dev/null || fail "Harbor needs systemd."
+    [ -f /sys/fs/cgroup/cgroup.controllers ] || fail "Harbor needs cgroup v2 to cap app memory and CPU."
+    python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || fail "Harbor needs Python 3.11 or newer."
+    python3 -c 'import venv' 2>/dev/null || fail "Install python3-venv first."
+    [ -f "$SOURCE_DIR/harbor/web/static/index.html" ] || fail "Build the dashboard first: (cd frontend && npm ci && npm run build)"
+    command -v nginx >/dev/null || warn "nginx is missing: apps get IP:port only, no hostnames."
+    command -v certbot >/dev/null || warn "certbot is missing: apps can't get HTTPS on your domain. Install it with: apt-get install certbot"
+    command -v git >/dev/null || warn "git is missing: the app store can't sync. Install it with: apt-get install git"
+    command -v avahi-publish >/dev/null || warn "avahi-publish is missing: no .local names. Install it with: apt-get install avahi-daemon avahi-utils"
+}
+
+ensure_docker() {
+    if ! docker compose version >/dev/null 2>&1; then
+        [ "$INSTALL_DOCKER" -eq 1 ] || fail "Docker with the compose plugin is missing. Rerun with --install-docker, or install Docker CE."
+        install_docker_from_docker_repo
+        systemctl enable --now docker
+    fi
+    local driver
+    driver="$(docker info --format '{{.CgroupDriver}}')"
+    [ "$driver" = "systemd" ] || fail "Docker uses the $driver cgroup driver; Harbor needs systemd (the default on cgroup v2)."
+}
+
+# Debian's own packages lack Compose v2 on bookworm, so use Docker's apt repository.
+install_docker_from_docker_repo() {
+    local codename
+    codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+    apt-get update -q
+    apt-get install -y -q ca-certificates curl
+    install -d -m 0755 /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $codename stable" \
+        > /etc/apt/sources.list.d/docker.list
+    apt-get update -q
+    apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-compose-plugin
+}
+
+create_user() {
+    getent group "$HARBOR_USER" >/dev/null || groupadd --system "$HARBOR_USER"
+    id -u "$HARBOR_USER" >/dev/null 2>&1 || useradd --system --gid "$HARBOR_USER" \
+        --home-dir /var/lib/harbor-web --no-create-home --shell /usr/sbin/nologin "$HARBOR_USER"
+    # Never add harbor to the docker group: that would be root. Only the agent touches Docker.
+    if id -nG "$HARBOR_USER" | tr ' ' '\n' | grep -qx docker; then
+        fail "The harbor user is in the docker group. Remove it: gpasswd -d harbor docker"
+    fi
+}
+
+install_package() {
+    [ -x "$PREFIX/venv/bin/python" ] || python3 -m venv "$PREFIX/venv"
+    "$PREFIX/venv/bin/pip" install --quiet --upgrade pip
+    "$PREFIX/venv/bin/pip" install --quiet --upgrade "$SOURCE_DIR[web]"
+}
+
+write_config() {
+    install -d -m 0755 "$CONFIG_DIR"
+    if [ ! -f "$CONFIG_DIR/harbor.toml" ]; then
+        printf '[web]\npilot_admin_url = "%s"\n\n[routing]\nnginx_lock_path = "%s"\n' \
+            "$PILOT_URL" "$PILOT_HOME/benches/.nginx.lock" > "$CONFIG_DIR/harbor.toml"
+        chmod 0644 "$CONFIG_DIR/harbor.toml"
+    fi
+}
+
+install_units() {
+    install -m 0644 "$SOURCE_DIR/system/harbor-agent.service" "$SYSTEMD_DIR/harbor-agent.service"
+    install -m 0644 "$SOURCE_DIR/system/harbor-web.service" "$SYSTEMD_DIR/harbor-web.service"
+    install -m 0644 "$SOURCE_DIR/system/harbor-catalog.service" "$SYSTEMD_DIR/harbor-catalog.service"
+    install -m 0644 "$SOURCE_DIR/system/harbor-catalog.timer" "$SYSTEMD_DIR/harbor-catalog.timer"
+    # Installed off; Harbor's settings switch nightly snapshots on.
+    install -m 0644 "$SOURCE_DIR/system/harbor-backup.service" "$SYSTEMD_DIR/harbor-backup.service"
+    install -m 0644 "$SOURCE_DIR/system/harbor-backup.timer" "$SYSTEMD_DIR/harbor-backup.timer"
+    systemctl daemon-reload
+    systemctl enable --now harbor-agent.service
+    systemctl restart harbor-agent.service
+    systemctl enable --now harbor-web.service
+    systemctl restart harbor-web.service
+    systemctl enable --now harbor-catalog.timer
+}
+
+warn() {
+    echo "Warning: $*" >&2
+}
+
+fail() {
+    echo "Error: $*" >&2
+    exit 1
+}
+
+main "$@"

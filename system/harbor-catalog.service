@@ -1,0 +1,17 @@
+[Unit]
+Description=Harbor app store sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=harbor
+Group=harbor
+Environment=HARBOR_CONFIG=/etc/harbor/harbor.toml
+ExecStart=/opt/harbor/venv/bin/python -m harbor.web.catalog
+StateDirectory=harbor-web
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
