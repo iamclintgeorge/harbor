@@ -50,16 +50,17 @@ git clone https://github.com/iamclintgeorge/harbor
 cd harbor
 sudo apt-get install python3-venv nginx avahi-daemon avahi-utils certbot git
 (cd frontend && npm ci && npm run build)
-sudo ./install.sh --pilot-url http://127.0.0.1:7001 --pilot-home /home/frappe/pilot --install-docker
+sudo ./install.sh --install-docker
 ```
 
 | Option | Meaning |
 |---|---|
-| `--pilot-url` | The bench Admin's internal address. Its port is `admin.port + 1` from that bench's `bench.toml` |
-| `--pilot-home` | Where Pilot is installed, so Harbor and Pilot take turns changing nginx |
+| `--pilot-home` | Where Pilot is installed, so Harbor and Pilot take turns changing nginx. Found by itself under `/home` |
+| `--pilot-port` | `admin.port` from the `bench.toml` of the bench whose password you sign in with. Defaults to the first bench |
+| `--pilot-url` | Only when Pilot's Admin is not on this server's loopback address |
 | `--install-docker` | Install Docker from Docker's own apt repository if it is missing |
 
-Then open `http://<server-ip>:7100` and sign in with your Pilot admin password.
+The installer waits until Harbor answers and prints its address. Sign in with your Pilot admin password. To change an option later, run the installer again with it; your other settings stay.
 
 ## Basic Usage
 
@@ -73,6 +74,7 @@ Common commands:
 
 | Command | Purpose |
 |---|---|
+| `harbor start`, `harbor stop` | Start or stop Harbor itself. Installed apps keep running |
 | `harbor ping` | Check the agent and Docker |
 | `harbor list` | List installed apps |
 | `harbor deploy <name> <file>` | Deploy a compose file |
@@ -96,7 +98,7 @@ Server settings live in `/etc/harbor/harbor.toml`. Every key is optional:
 
 ```toml
 [web]
-pilot_admin_url = "http://127.0.0.1:7001"
+pilot_admin_port = 7000  # admin.port in the bench's bench.toml
 
 [budget]
 reserve_mb = 5632        # unset: the larger of 5.5 GB or 40% of RAM
@@ -159,15 +161,15 @@ uv venv -p 3.11 .venv && uv pip install -p .venv -e ".[web,test]" ruff
 .venv/bin/ruff check harbor tests
 ```
 
-To run Harbor without root, create `dev/harbor.toml`. Set `socket_path`, `apps_dir` and `use_slices = false` under `[agent]`, and `secret_path` under `[web]`, with every path in a folder you can write to. Then start each process in its own terminal:
+Start the agent, the API and the dashboard together, like `pilot start`:
 
 ```bash
-HARBOR_CONFIG=dev/harbor.toml .venv/bin/python -m harbor.agent
-HARBOR_CONFIG=dev/harbor.toml .venv/bin/flask --app harbor.web.wsgi run --port 7100
-cd frontend && npm ci && npm run dev
+.venv/bin/harbor start
 ```
 
-The dashboard is at <http://localhost:5174> and sends API calls to port 7100.
+The dashboard is at <http://localhost:5174>, and both it and the API reload when you change their code. Restart after changing the agent. Ctrl+C stops everything.
+
+The first start writes `dev/harbor.toml`, which keeps all data in `dev/`. Set `HARBOR_CONFIG` to use another file. Deploying apps needs access to Docker: run it with `sudo`, and only the agent stays root. Memory and CPU caps also need `use_slices = true`.
 
 The integration test runs every installable store app through `docker compose config` and Harbor's checks. It needs Docker and a synced copy of the app store:
 

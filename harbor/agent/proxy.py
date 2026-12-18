@@ -18,6 +18,9 @@ log = logging.getLogger("harbor.agent")
 TEMPLATES = Path(__file__).parent / "templates"
 FILE_PREFIX = "harbor-"
 UI_FILE = "harbor-ui"
+# nginx answers unknown names with the first server it loads, so this sorts before Harbor's other files.
+# It must not claim default_server: Pilot's catch-all does, and nginx refuses two.
+UNKNOWN_HOST_FILE = "harbor-00-unknown"
 CONFIG_HEADER = re.compile(r"^# configuration file (?P<path>\S+):$")
 SERVER_NAME = re.compile(r"^\s*server_name\s+(?P<names>[^;]+);")
 COMMAND_TIMEOUT = 60
@@ -62,6 +65,11 @@ class ProxyConfig:
     def render_ui(self, names: Hostnames) -> str:
         body = render("ui_proxy.conf", upstream_port=str(self.settings.web_port))
         return "# Managed by Harbor: the dashboard's own hostname.\n" + self._servers(names, body)
+
+    def render_unknown_host(self) -> str:
+        return "# Managed by Harbor: the answer for names no app uses.\n" + self._http(
+            ["harbor-unknown.invalid"], render("unknown_host.conf")
+        )
 
     def _servers(self, names: Hostnames, body: str) -> str:
         """Without a certificate every name is served over HTTP. With one, public names move to HTTPS
@@ -138,8 +146,9 @@ class ProxyConfig:
             os.close(descriptor)
 
     def _reload(self) -> None:
+        """Also starts a stopped nginx: Pilot's installer leaves it off until a bench goes to production."""
         result = self.runner(
-            ["systemctl", "reload", "nginx"], shell=False, check=False, capture_output=True, text=True
+            ["systemctl", "reload-or-restart", "nginx"], shell=False, check=False, capture_output=True, text=True
         )
         if result.returncode != 0:
             raise Unavailable("proxy_reload_failed", f"nginx did not reload: {_tail(result.stderr)}")

@@ -7,7 +7,7 @@ from harbor.agent.certificates import Certificates
 from harbor.agent.deployment import Deployment
 from harbor.agent.mdns import Avahi
 from harbor.agent.preferences import PreferenceStore
-from harbor.agent.proxy import TEMPLATES, UI_FILE, Hostnames, ProxyConfig
+from harbor.agent.proxy import TEMPLATES, UI_FILE, UNKNOWN_HOST_FILE, Hostnames, ProxyConfig
 from harbor.core.errors import Conflict, HarborError, Invalid
 
 log = logging.getLogger("harbor.agent")
@@ -101,7 +101,8 @@ class Router:
         """Rebuild every route. Returns the errors instead of stopping at the first one."""
         errors = []
         if self.proxy.is_available:
-            for action in (self.apply_ui, *(lambda item=item: self.apply(item.config) for item in deployments)):
+            actions = (self.apply_unknown_host, self.apply_ui)
+            for action in (*actions, *(lambda item=item: self.apply(item.config) for item in deployments)):
                 try:
                     action()
                 except HarborError as error:
@@ -124,6 +125,9 @@ class Router:
             directory.chmod(0o755)
         page.write_text((TEMPLATES / "stopped.html").read_text())
         page.chmod(0o644)
+
+    def apply_unknown_host(self) -> None:
+        self.proxy.apply(UNKNOWN_HOST_FILE, self.proxy.render_unknown_host())
 
     def apply_ui(self) -> None:
         names = self.get_ui_names()

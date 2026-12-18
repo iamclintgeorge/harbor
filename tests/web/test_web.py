@@ -203,6 +203,11 @@ def test_pilot_unreachable():
         PilotLogin("http://127.0.0.1:1", timeout=1).verify("x", "", "1.1.1.1")
 
 
+def test_pilot_login_tries_the_next_address_when_nothing_listens(pilot):
+    login = PilotLogin("http://127.0.0.1:1", f"http://127.0.0.1:{pilot.server_port}")
+    assert login.verify("right", "", "1.1.1.1").authenticated
+
+
 def test_secret_file_is_created_private(tmp_path):
     SessionSigner.from_file(str(tmp_path / "web/secret"), 60)
     assert oct((tmp_path / "web/secret").stat().st_mode)[-3:] == "600"

@@ -11,8 +11,11 @@ use_slices = true
 systemd_dir = "/etc/systemd/system"
 
 [web]
-# A Pilot bench Admin's internal port (admin.port + 1), used only to check passwords.
-pilot_admin_url = "http://127.0.0.1:7001"
+# admin.port from the bench's bench.toml, used only to check passwords. Harbor also tries the next
+# port, where Pilot's Admin listens in production.
+pilot_admin_port = 7000
+# Only when Pilot's Admin is somewhere else; replaces pilot_admin_port.
+# pilot_admin_url = "http://127.0.0.1:7001"
 secret_path = "/var/lib/harbor-web/secret"
 session_hours = 12
 secure_cookie = false

@@ -6,8 +6,10 @@ PREFIX=/opt/harbor
 CONFIG_DIR=/etc/harbor
 SYSTEMD_DIR=/etc/systemd/system
 HARBOR_USER=harbor
-PILOT_URL="http://127.0.0.1:7001"
-PILOT_HOME=/home/frappe/pilot
+COMMAND=/usr/local/bin/harbor
+PILOT_URL=""
+PILOT_PORT=""
+PILOT_HOME=""
 INSTALL_DOCKER=0
 
 main() {
@@ -18,14 +20,17 @@ main() {
     create_user
     install_package
     write_config
+    enable_nginx
     install_units
-    echo "Harbor is running. Open http://$(hostname -I | awk '{print $1}'):7100 and sign in with your Pilot admin password."
+    install_command
+    "$PREFIX/venv/bin/harbor" start
 }
 
 parse_arguments() {
     while [ $# -gt 0 ]; do
         case "$1" in
             --pilot-url) PILOT_URL="$2"; shift 2 ;;
+            --pilot-port) PILOT_PORT="$2"; shift 2 ;;
             --pilot-home) PILOT_HOME="$2"; shift 2 ;;
             --install-docker) INSTALL_DOCKER=1; shift ;;
             *) fail "Unknown option: $1" ;;
@@ -90,13 +95,56 @@ install_package() {
     "$PREFIX/venv/bin/pip" install --quiet --upgrade "$SOURCE_DIR[web]"
 }
 
+# A first install finds Pilot by itself. A rerun changes only what its options name.
 write_config() {
+    local config="$CONFIG_DIR/harbor.toml" changes=()
     install -d -m 0755 "$CONFIG_DIR"
-    if [ ! -f "$CONFIG_DIR/harbor.toml" ]; then
-        printf '[web]\npilot_admin_url = "%s"\n\n[routing]\nnginx_lock_path = "%s"\n' \
-            "$PILOT_URL" "$PILOT_HOME/benches/.nginx.lock" > "$CONFIG_DIR/harbor.toml"
-        chmod 0644 "$CONFIG_DIR/harbor.toml"
+    if [ ! -f "$config" ]; then
+        PILOT_HOME="${PILOT_HOME:-$(find_pilot_home)}"
+        [ -n "$PILOT_URL" ] || PILOT_PORT="${PILOT_PORT:-$(find_pilot_port)}"
     fi
+    [ -z "$PILOT_PORT" ] || changes+=("web.pilot_admin_port=$PILOT_PORT" "web.pilot_admin_url=")
+    [ -z "$PILOT_URL" ] || changes+=("web.pilot_admin_url=$PILOT_URL")
+    [ -z "$PILOT_HOME" ] || changes+=("routing.nginx_lock_path=$PILOT_HOME/benches/.nginx.lock")
+    "$PREFIX/venv/bin/python" -m harbor.core.config_file "$config" "${changes[@]}"
+}
+
+find_pilot_home() {
+    local home
+    for home in /home/frappe/pilot /home/*/pilot; do
+        if [ -d "$home/benches" ]; then
+            echo "$home"
+            return
+        fi
+    done
+    warn "No Pilot found under /home. Harbor needs it to sign in; rerun with --pilot-home when it is installed."
+    echo /home/frappe/pilot
+}
+
+# admin.port of the first bench, or Pilot's default before any bench exists.
+find_pilot_port() {
+    "$PREFIX/venv/bin/python" - "$PILOT_HOME" <<'PYTHON'
+import sys, tomllib
+from pathlib import Path
+
+benches = sorted(Path(sys.argv[1], "benches").glob("*/bench.toml"))
+print(tomllib.loads(benches[0].read_text()).get("admin", {}).get("port", 7000) if benches else 7000)
+PYTHON
+}
+
+# sudo only searches the system folders, so the command needs a link there.
+install_command() {
+    if [ -e "$COMMAND" ] && [ "$(readlink "$COMMAND")" != "$PREFIX/venv/bin/harbor" ]; then
+        warn "$COMMAND is another program, so use $PREFIX/venv/bin/harbor."
+        return
+    fi
+    ln -sfn "$PREFIX/venv/bin/harbor" "$COMMAND"
+}
+
+# Pilot's installer turns nginx off until a bench goes to production, but app hostnames need it now.
+enable_nginx() {
+    command -v nginx >/dev/null || return 0
+    systemctl enable --now nginx || warn "nginx did not start, so apps get IP:port only. See: journalctl -u nginx -n 50"
 }
 
 install_units() {

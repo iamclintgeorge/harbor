@@ -29,8 +29,8 @@ class PilotLogin:
     Harbor keeps none of Pilot's tokens: the session Pilot issues is revoked straight away.
     """
 
-    def __init__(self, admin_url: str, timeout: float = 10.0):
-        self.admin_url = admin_url.rstrip("/")
+    def __init__(self, *admin_urls: str, timeout: float = 10.0):
+        self.admin_urls = [url.rstrip("/") for url in admin_urls]
         self.timeout = timeout
 
     def verify(self, password: str, otp: str, client_ip: str) -> LoginResult:
@@ -54,8 +54,19 @@ class PilotLogin:
             self._send("DELETE", None, {"Cookie": f"sid={cookie['sid'].value}", "X-Real-IP": client_ip})
 
     def _send(self, method: str, body: bytes | None, headers: dict) -> tuple[int, object, dict]:
+        """Ask the first address where something listens."""
+        for admin_url in self.admin_urls:
+            try:
+                return self._send_to(admin_url, method, body, headers)
+            except ConnectionRefusedError:
+                continue
+        raise _pilot_unavailable()
+
+    def _send_to(
+        self, admin_url: str, method: str, body: bytes | None, headers: dict
+    ) -> tuple[int, object, dict]:
         request = urllib.request.Request(
-            self.admin_url + PILOT_SESSION_PATH,
+            admin_url + PILOT_SESSION_PATH,
             data=body,
             method=method,
             headers={"Content-Type": "application/json", "Accept": "application/json", **headers},
@@ -65,10 +76,10 @@ class PilotLogin:
                 return response.status, response.headers, _json(response.read())
         except urllib.error.HTTPError as error:
             return error.code, error.headers, _json(error.read())
-        except (urllib.error.URLError, TimeoutError):
-            raise Unavailable(
-                "pilot_unavailable", "Couldn't reach Pilot to check your password. Is Pilot running?"
-            ) from None
+        except (urllib.error.URLError, TimeoutError) as error:
+            if isinstance(getattr(error, "reason", None), ConnectionRefusedError):
+                raise error.reason from None
+            raise _pilot_unavailable() from None
 
 
 class SessionSigner:
@@ -104,6 +115,10 @@ def _load_or_create_secret(path: Path) -> str:
     with os.fdopen(descriptor, "w") as file:
         file.write(secret)
     return secret
+
+
+def _pilot_unavailable() -> Unavailable:
+    return Unavailable("pilot_unavailable", "Couldn't reach Pilot to check your password. Is Pilot running?")
 
 
 def _json(raw: bytes) -> dict:
