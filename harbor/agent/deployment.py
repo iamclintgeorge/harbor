@@ -197,6 +197,9 @@ def derive_status(stored: str, containers: list[dict]) -> str:
         return stored
     if not containers:
         return "stopped"
+    if stored == "stopped" and all(container["state"] == "exited" for container in containers):
+        # An app that ignores the stop signal is killed, which leaves a non-zero exit code.
+        return "stopped"
     if any(_is_failed(container) for container in containers):
         return "error"
     running = [container for container in containers if container["state"] == "running"]

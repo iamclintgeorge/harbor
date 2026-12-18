@@ -18,6 +18,7 @@ class Host:
         self.proc_root = Path(proc_root)
         self.sys_root = Path(sys_root)
         self.dev_root = Path(dev_root)
+        self._lan_ip: str | None = None
 
     @property
     def total_memory_mb(self) -> int:
@@ -83,10 +84,25 @@ class Host:
 
     @property
     def lan_ip(self) -> str | None:
+        # With cable and Wi-Fi both up the kernel may alternate between them, so keep the first answer.
+        if self._lan_ip is None or not _is_own_address(self._lan_ip):
+            self._lan_ip = self._find_lan_ip()
+        return self._lan_ip
+
+    @staticmethod
+    def _find_lan_ip() -> str | None:
         with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             probe.connect(ROUTE_PROBE)
             return probe.getsockname()[0]
         return None
+
+
+def _is_own_address(address: str) -> bool:
+    """Binding only works on an address this machine still has."""
+    with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind((address, 0))
+        return True
+    return False
 
 
 def _listening_ports(table: str) -> set[int]:
