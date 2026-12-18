@@ -108,6 +108,8 @@ default_app_mb = 512     # unset: chosen by the server's RAM
 nginx_lock_path = "/home/frappe/pilot/benches/.nginx.lock"
 ```
 
+On a Frappe Box, set `desktop_domain = "box.localhost"` under `[routing]`. Each app then also answers at `<app>.box.localhost` on the box's own screen, and Box GUI opens the `desktop_url` that Harbor's API returns for it.
+
 See [harbor.toml.example](system/harbor.toml.example) for every key and its default. Settings changed in the dashboard are saved separately in `/var/lib/harbor/preferences.toml`.
 
 ## How It Works

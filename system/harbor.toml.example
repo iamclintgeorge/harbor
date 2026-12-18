@@ -44,6 +44,8 @@ www_dir = "/var/lib/harbor/www"
 # Settings changed from the dashboard (LAN name, ...). Owned by the agent.
 preferences_path = "/var/lib/harbor/preferences.toml"
 web_port = 7100
+# Frappe Box only: apps also answer to <app>.<desktop_domain> for Box GUI on the box's own screen.
+# desktop_domain = "box.localhost"
 upstream_ports = [20000, 29999]
 # Public names get Let's Encrypt certificates named harbor-<app> in the shared letsencrypt folder.
 certbot = "/usr/bin/certbot"

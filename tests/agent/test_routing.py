@@ -201,3 +201,45 @@ def test_unknown_hosts_get_their_own_answer_without_claiming_the_default(harbor,
     content = conf(settings, "harbor-00-unknown").read_text()
     assert "return 404" in content
     assert "default_server" not in content
+
+
+@pytest.fixture
+def desktop(harbor):
+    harbor.router.desktop_domain = "box.localhost"
+    return harbor
+
+
+def test_desktop_name_is_served_by_nginx_but_not_published(desktop, settings):
+    deploy(desktop, name="notes", subdomain="my-notes")
+    wait_until_settled(desktop, "notes")
+    assert "server_name my-notes.box.local notes.box.localhost;" in conf(settings, "harbor-notes").read_text()
+    status = desktop.get_status(desktop.deployment("notes"))
+    assert status["desktop_url"] == "http://notes.box.localhost/"
+    assert status["url"] == "http://my-notes.box.local"
+    assert not any("localhost" in name for name in published(desktop))
+
+
+def test_desktop_url_goes_to_the_port_without_nginx(desktop, settings):
+    published_app = {"name": "firefox", "ports": [5800]}
+    routed_app = {"name": "notes", "subdomain": "n", "upstream_port": 20000, "ports": [9000]}
+    assert desktop.router.get_desktop_url(published_app) == "http://firefox.box.localhost:5800/"
+    Path(settings.routing.nginx).unlink()
+    assert desktop.router.get_desktop_url(routed_app) == "http://notes.box.localhost:20000/"
+    assert desktop.router.get_desktop_url({"name": "worker", "ports": []}) is None
+
+
+def test_desktop_name_taken_by_another_site_is_refused(desktop):
+    desktop.router.desktop_domain = "example.com"
+    with pytest.raises(HarborError, match=r"shop\.example\.com is already served"):
+        deploy(desktop, name="shop", subdomain="my-shop")
+
+
+def test_servers_without_a_desktop_have_no_desktop_url(harbor):
+    assert harbor.router.get_desktop_url({"name": "firefox", "ports": [5800]}) is None
+
+
+def test_desktop_name_stays_on_http_beside_a_certificate(router):
+    names = Hostnames([], ["a.example.com"], ("/le/full.pem", "/le/key.pem"), ("a.box.localhost",))
+    plain = router.proxy.render_app("a", names, 20000, 100).split("server {")[1]
+    assert "server_name a.box.localhost;" in plain
+    assert "proxy_pass" in plain

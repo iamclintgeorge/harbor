@@ -87,7 +87,11 @@ class DevServer:
                 "use_slices": False,
             },
             "web": {"secret_path": str(folder / "secret")},
-            "routing": {key: str(folder / name) for key, name in routing.items()},
+            "routing": {
+                **{key: str(folder / name) for key, name in routing.items()},
+                # So Box GUI can run beside it in development.
+                "desktop_domain": "box.localhost",
+            },
             "catalog": {"cache_dir": str(folder / "catalog")},
         }
         self.config_path.write_text(toml_writer.dumps(config))
