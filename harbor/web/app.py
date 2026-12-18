@@ -11,9 +11,10 @@ from harbor.web.api import api
 from harbor.web.auth import SESSION_COOKIE, PilotLogin, SessionSigner
 from harbor.web.catalog import Catalog
 from harbor.web.catalog.api import catalog_api
+from harbor.web.desktop import CLOSE_PATH, desktop_api
 
 STATIC_DIR = Path(__file__).parent / "static"
-PUBLIC_ROUTES = {("GET", "/api/v1/session"), ("POST", "/api/v1/session")}
+PUBLIC_ROUTES = {("GET", "/api/v1/session"), ("POST", "/api/v1/session"), ("POST", CLOSE_PATH)}
 
 
 def create_app(
@@ -30,6 +31,7 @@ def create_app(
     app.extensions["harbor_catalog"] = catalog or Catalog(settings.catalog)
     app.register_blueprint(api)
     app.register_blueprint(catalog_api)
+    app.register_blueprint(desktop_api)
     app.before_request(_guard_api)
     app.register_error_handler(HarborError, _harbor_error)
     app.add_url_rule("/", "index", _spa)

@@ -12,6 +12,7 @@ from harbor.agent.budget import ResourceBudget
 from harbor.agent.certificates import Certificates
 from harbor.agent.compose_guard import ComposeGuard, Limits
 from harbor.agent.deployment import Deployment, now
+from harbor.agent.desktop_apps import DesktopApps
 from harbor.agent.docker import Docker
 from harbor.agent.hardware import Hardware, remove_gpu
 from harbor.agent.host import Host
@@ -98,6 +99,7 @@ class Harbor:
         self.public = PublicAccess(self)
         self.hardware = Hardware(self.host, self.budget, settings.hardware)
         self.backups = Backups(self, settings.agent.backups_dir, _get_group_id(settings.agent.web_user))
+        self.desktop_apps = DesktopApps(settings.desktop, self.slices)
         self.stats = stats or CgroupStats()
         self.streams = StreamLimiter()
         self._locks: dict[str, threading.Lock] = {}

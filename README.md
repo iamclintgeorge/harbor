@@ -20,6 +20,7 @@ Harbor runs Docker Compose apps such as n8n, Immich, Jellyfin or your own contai
 
 - **App store and custom apps**: install from the [Runtipi app store](https://github.com/runtipi/runtipi-appstore), or paste a `docker-compose.yml`. The store says why an app can't be installed
 - **Memory and CPU caps**: each app runs in its own systemd slice, and Harbor reserves the larger of 5.5 GB or 40% of RAM for Frappe, MariaDB and Redis
+- **Desktop apps** (Frappe Box only): programs such as Firefox open as native windows on the box's own screen
 - **Frappe goes first**: apps get only the CPU time Frappe leaves over, and an optional shared disk speed limit keeps database saves fast
 - **Names instead of ports**: `whoami-box.local` on the local network, and `whoami.apps.example.com` over HTTPS with a Let's Encrypt certificate
 - **Live usage and logs**: memory, CPU and container output for each app

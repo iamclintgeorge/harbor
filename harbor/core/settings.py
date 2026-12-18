@@ -86,6 +86,19 @@ class HardwareSettings:
 
 
 @dataclass(frozen=True)
+class DesktopSettings:
+    # Where the compositor of this server's own screen keeps its sockets. Empty means no desktop.
+    runtime_dir: str = ""
+    apps: tuple[str, ...] = ("firefox",)
+    user: str = "harbor-desktop"
+    compositor_group: str = "kiosk"
+    home_dir: str = "/var/lib/harbor/desktop"
+    # All desktop apps together, out of Harbor's own total.
+    memory_mb: int = 1536
+    wlrctl: str = "/usr/bin/wlrctl"
+
+
+@dataclass(frozen=True)
 class CatalogSettings:
     repos: tuple[str, ...] = ("https://github.com/runtipi/runtipi-appstore",)
     cache_dir: str = "/var/lib/harbor-web/catalog"
@@ -101,6 +114,7 @@ class Settings:
     routing: RoutingSettings = field(default_factory=RoutingSettings)
     catalog: CatalogSettings = field(default_factory=CatalogSettings)
     hardware: HardwareSettings = field(default_factory=HardwareSettings)
+    desktop: DesktopSettings = field(default_factory=DesktopSettings)
 
     @classmethod
     def load(cls, path: str | Path | None = None) -> Settings:
@@ -121,6 +135,7 @@ class Settings:
             "routing": RoutingSettings,
             "catalog": CatalogSettings,
             "hardware": HardwareSettings,
+            "desktop": DesktopSettings,
         }
         _reject_unknown(data, set(sections), "harbor.toml")
         return cls(

@@ -301,6 +301,37 @@ class RouteRemove(Verb):
         return {"name": deployment.name, "routed": False}
 
 
+class DesktopList(Verb):
+    """Programs that can open on this server's own screen."""
+
+    name = "desktop_list"
+
+    def run(self, harbor, args):
+        return harbor.desktop_apps.list()
+
+
+class DesktopOpen(Verb):
+    name = "desktop_open"
+    args: ClassVar = {"name": Arg(str, required=True)}
+
+    def run(self, harbor, args):
+        return harbor.desktop_apps.open(args["name"])
+
+
+class DesktopHide(Verb):
+    name = "desktop_hide"
+
+    def run(self, harbor, args):
+        return harbor.desktop_apps.hide_all()
+
+
+class DesktopClose(Verb):
+    name = "desktop_close"
+
+    def run(self, harbor, args):
+        return harbor.desktop_apps.close_all()
+
+
 VERBS: dict[str, Verb] = {
     verb.name: verb
     for verb in (
@@ -330,6 +361,10 @@ VERBS: dict[str, Verb] = {
         Stats(),
         Logs(),
         Update(),
+        DesktopList(),
+        DesktopOpen(),
+        DesktopHide(),
+        DesktopClose(),
     )
 }
 

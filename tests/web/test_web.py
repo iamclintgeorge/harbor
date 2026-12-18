@@ -316,3 +316,20 @@ def test_backup_routes_and_download(agent, tmp_path):
     assert response.data == b"tarball" and "attachment" in response.headers["Content-Disposition"]
     assert client.get("/api/v1/deployments/web/backups/harbor-db-20270101T020000Z/download").status_code == 422
     assert client.get("/api/v1/deployments/web/backups/..%2F..%2Fetc%2Fpasswd/download").status_code in {404, 422}
+
+
+def test_desktop_apps_open_for_a_signed_in_owner(client, agent):
+    assert client.post("/api/v1/desktop/apps/firefox/open", json={}).status_code == 401
+    sign_in(client)
+    assert client.post("/api/v1/desktop/apps/firefox/open", json={}).status_code == 200
+    assert agent.calls[-1] == ("desktop_open", {"name": "firefox"})
+    assert client.get("/api/v1/desktop/apps/steam/logo").status_code == 404
+
+
+def test_desktop_apps_close_without_a_session_but_only_from_this_server(client, agent):
+    close = "/api/v1/desktop/close"
+    assert client.post(close, json={}, headers={"X-Real-IP": "192.168.1.9"}).status_code == 403
+    assert client.post(close, json={}, environ_base={"REMOTE_ADDR": "192.168.1.9"}).status_code == 403
+    assert agent.calls == []
+    assert client.post(close, json={}).status_code == 200
+    assert agent.calls[-1] == ("desktop_close", {})

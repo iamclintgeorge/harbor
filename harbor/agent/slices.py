@@ -55,6 +55,10 @@ class Slices:
         self._write(slice_name, memory_mb, cpus)
         return slice_name
 
+    def write(self, slice_name: str, memory_mb: int) -> None:
+        """A slice with only a memory limit; the CPU limit is harbor.slice's."""
+        self._write(slice_name, memory_mb)
+
     def remove_app(self, name: str) -> None:
         if not self.enabled:
             return
@@ -63,10 +67,12 @@ class Slices:
         (self.systemd_dir / slice_name).unlink(missing_ok=True)
         self._reload()
 
-    def _write(self, slice_name: str, memory_mb: int, cpus: float, extra: Sequence[str] = ()) -> None:
+    def _write(self, slice_name: str, memory_mb: int, cpus: float | None = None, extra: Sequence[str] = ()) -> None:
         if not self.enabled:
             return
-        limits = [f"MemoryMax={memory_mb}M", "MemorySwapMax=0", f"CPUQuota={int(cpus * 100)}%", *extra]
+        limits = [f"MemoryMax={memory_mb}M", "MemorySwapMax=0", *extra]
+        if cpus is not None:
+            limits.insert(2, f"CPUQuota={int(cpus * 100)}%")
         content = "\n".join(["[Slice]", *limits]) + "\n"
         path = self.systemd_dir / slice_name
         if path.exists() and path.read_text() == content:

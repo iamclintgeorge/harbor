@@ -61,6 +61,19 @@ repos = ["https://github.com/runtipi/runtipi-appstore"]
 cache_dir = "/var/lib/harbor-web/catalog"
 git = "/usr/bin/git"
 
+[desktop]
+# Frappe Box only: programs that open as windows on the box's own screen. runtime_dir is where its
+# Wayland compositor keeps its sockets; empty means this server has no desktop.
+runtime_dir = ""
+# firefox and chromium, if they are installed on the server.
+apps = ["firefox"]
+user = "harbor-desktop"
+compositor_group = "kiosk"
+home_dir = "/var/lib/harbor/desktop"
+# All desktop apps together, out of Harbor's own memory.
+memory_mb = 1536
+wlrctl = "/usr/bin/wlrctl"
+
 [hardware]
 # zram swap is set up through systemd-zram-generator (apt-get install systemd-zram-generator).
 zram_config = "/etc/systemd/zram-generator.conf"
