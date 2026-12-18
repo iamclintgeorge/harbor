@@ -28,6 +28,9 @@ reserve_cpus = 1.0
 # Unset means by host size: 512 MB up to 8 GB of RAM, 1 GB up to 16 GB, 2 GB above.
 # default_app_mb = 512
 default_app_cpus = 1.0
+# Read and write speed all apps share, in MB/s. 0 means no limit. On ZFS it only works when
+# /var/lib/harbor is a volume of its own (ext4 on a zvol), as on a Frappe Box.
+disk_mb_per_second = 0
 
 [ports]
 reserved = [22, 80, 443, 3306, 5432, 6379]

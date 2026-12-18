@@ -20,7 +20,7 @@ from harbor.agent.preferences import PreferenceStore
 from harbor.agent.proxy import ProxyConfig
 from harbor.agent.public import PublicAccess
 from harbor.agent.routing import Router
-from harbor.agent.slices import Slices
+from harbor.agent.slices import DiskLimit, Slices
 from harbor.agent.stats import CgroupStats
 from harbor.agent.stream import Stream, StreamLimiter
 from harbor.core.errors import Conflict, Invalid, NotFound, Unavailable
@@ -233,8 +233,12 @@ class Harbor:
     def prepare(self) -> None:
         """Run once at agent start: cap all apps together, fail unfinished deploys, rebuild routes."""
         self.apps_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self.slices.ensure_root(self.budget.harbor_mb, self.budget.harbor_cpus)
+        disk = DiskLimit(str(self.apps_dir), self.settings.budget.disk_mb_per_second)
+        self.slices.ensure_root(self.budget.harbor_mb, self.budget.harbor_cpus, disk)
+        self.backups.restore_nightly()
         for deployment in self.get_deployments():
+            # An OS update on a Frappe Box replaces /etc, and the app limits with it.
+            self.slices.write_app(deployment.name, deployment.config["memory_mb"], deployment.config["cpus"])
             if deployment.config["status"] == "deploying":
                 deployment.set_status("error", "The agent restarted before the deploy finished.")
         if self.router.proxy.is_available:

@@ -190,6 +190,9 @@ def test_nightly_timer_switch(harbor, tmp_path, runner):
     harbor.update_settings({"backup_nightly": True})
     assert runner.calls[-1] == ["systemctl", "enable", "--now", "harbor-backup.timer"]
     assert harbor.get_settings()["backup_nightly"] is True
+    runner.calls.clear()
+    harbor.prepare()
+    assert ["systemctl", "enable", "--now", "harbor-backup.timer"] in runner.calls
 
 
 @pytest.mark.parametrize(

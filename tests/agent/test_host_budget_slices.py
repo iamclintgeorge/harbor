@@ -4,7 +4,7 @@ import pytest
 
 from harbor.agent.budget import ResourceBudget
 from harbor.agent.host import Host
-from harbor.agent.slices import Slices
+from harbor.agent.slices import DiskLimit, Slices
 from harbor.core.errors import HarborError
 from harbor.core.settings import BudgetSettings
 from tests.conftest import FakeHost
@@ -63,12 +63,24 @@ def test_slices_write_units_and_reload_only_on_change(tmp_path):
     slices.ensure_root(2560, 3.0)
     slices.ensure_root(2560, 3.0)
     root = (tmp_path / "harbor.slice").read_text()
-    assert "MemoryMax=2560M" in root and "CPUQuota=300%" in root and "CPUWeight=50" in root
-    assert calls == [["systemctl", "daemon-reload"]]
+    assert "MemoryMax=2560M" in root and "CPUQuota=300%" in root and "CPUWeight=idle" in root
+    assert "BandwidthMax" not in root
+    assert [call[1] for call in calls] == ["daemon-reload", "set-property"]
+    assert calls[1][2:5] == ["--runtime", "harbor.slice", "MemoryMax=2560M"]
     assert slices.write_app("my-app", 512, 1.0) == "harbor-my_app.slice"
     assert "MemoryMax=512M" in (tmp_path / "harbor-my_app.slice").read_text()
     slices.remove_app("my-app")
     assert not (tmp_path / "harbor-my_app.slice").exists()
+
+
+def test_disk_limit_caps_reads_and_writes_of_all_apps(tmp_path):
+    slices = Slices(str(tmp_path), True, runner=lambda *_, **__: None)
+    slices.ensure_root(2560, 3.0, DiskLimit("/var/lib/harbor/apps", 40))
+    root = (tmp_path / "harbor.slice").read_text()
+    assert "IOReadBandwidthMax=/var/lib/harbor/apps 40M" in root
+    assert "IOWriteBandwidthMax=/var/lib/harbor/apps 40M" in root
+    slices.ensure_root(2560, 3.0, DiskLimit("/var/lib/harbor/apps", 0))
+    assert "IOWriteBandwidthMax=\n" in (tmp_path / "harbor.slice").read_text()
 
 
 def test_disabled_slices_do_nothing(tmp_path):
@@ -76,3 +88,12 @@ def test_disabled_slices_do_nothing(tmp_path):
     slices.ensure_root(1024, 1.0)
     assert slices.write_app("web", 512, 1.0) is None
     assert list(tmp_path.iterdir()) == []
+
+
+def test_lan_ip_stays_the_same_while_the_machine_has_it(monkeypatch):
+    answers = iter(["127.0.0.1", "127.0.0.2"])
+    monkeypatch.setattr(Host, "_find_lan_ip", staticmethod(lambda: next(answers)))
+    host = Host()
+    assert host.lan_ip == host.lan_ip == "127.0.0.1"
+    monkeypatch.setattr("harbor.agent.host._is_own_address", lambda address: False)
+    assert host.lan_ip == "127.0.0.2"

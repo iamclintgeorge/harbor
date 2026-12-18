@@ -52,6 +52,12 @@ class Backups:
         if result.returncode != 0:
             raise Invalid("timer_failed", f"systemctl could not change {NIGHTLY_TIMER}: {(result.stderr or '').strip()}")
 
+    def restore_nightly(self) -> None:
+        """Switch the timer back on if the owner wants it but the system forgot, as after an OS update."""
+        if self.harbor.router.preferences.get().backup_nightly:
+            with contextlib.suppress(HarborError):
+                self.set_nightly(True)
+
     def create(self, name: str, stop: bool = True) -> dict:
         deployment = self.harbor.get_existing_deployment(name)
         return self.harbor.run_locked(deployment.name, lambda: self._create(deployment, stop))

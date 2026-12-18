@@ -7,6 +7,7 @@ import pytest
 
 from harbor.agent.deployment import derive_status
 from harbor.agent.harbor import DeployRequest
+from harbor.agent.slices import Slices
 from harbor.core.errors import HarborError
 from tests.conftest import wait_until_settled, whoami_compose
 
@@ -135,6 +136,15 @@ def test_prepare_fails_interrupted_deploys(harbor):
     assert harbor.deployment("whoami").config["status"] == "error"
 
 
+def test_prepare_rebuilds_lost_app_limits(harbor, tmp_path):
+    deploy(harbor)
+    wait_until_settled(harbor, "whoami")
+    harbor.slices = Slices(str(tmp_path), True, runner=lambda *_, **__: None)
+    harbor.prepare()
+    memory_mb = harbor.deployment("whoami").config["memory_mb"]
+    assert f"MemoryMax={memory_mb}M" in (tmp_path / "harbor-whoami.slice").read_text()
+
+
 def test_missing_deployment(harbor):
     with pytest.raises(HarborError, match="No app"):
         harbor.get_existing_deployment("nothing")
@@ -153,6 +163,7 @@ def container(state="running", exit_code=0):
         ("running", [container(), container()], "running"),
         ("running", [container(), container("exited", 0)], "partial"),
         ("stopped", [container("exited", 0)], "stopped"),
+        ("stopped", [container("exited", 137)], "stopped"),
         ("running", [container("exited", 137)], "error"),
         ("running", [container("restarting")], "error"),
     ],

@@ -47,6 +47,8 @@ class BudgetSettings:
     # Unset means by tier: 512 MB on small hosts, 1 GB on medium, 2 GB on large.
     default_app_mb: int | None = None
     default_app_cpus: float = 1.0
+    # Read and write speed all apps share, so they can't slow Frappe's saves. 0 means no limit.
+    disk_mb_per_second: int = 0
 
 
 @dataclass(frozen=True)

@@ -20,6 +20,7 @@ Harbor runs Docker Compose apps such as n8n, Immich, Jellyfin or your own contai
 
 - **App store and custom apps**: install from the [Runtipi app store](https://github.com/runtipi/runtipi-appstore), or paste a `docker-compose.yml`. The store says why an app can't be installed
 - **Memory and CPU caps**: each app runs in its own systemd slice, and Harbor reserves the larger of 5.5 GB or 40% of RAM for Frappe, MariaDB and Redis
+- **Frappe goes first**: apps get only the CPU time Frappe leaves over, and an optional shared disk speed limit keeps database saves fast
 - **Names instead of ports**: `whoami-box.local` on the local network, and `whoami.apps.example.com` over HTTPS with a Let's Encrypt certificate
 - **Live usage and logs**: memory, CPU and container output for each app
 - **Backups**: snapshot an app's settings, data folder and Docker volumes. A restore rolls back if the app doesn't start
@@ -103,6 +104,7 @@ pilot_admin_port = 7000  # admin.port in the bench's bench.toml
 [budget]
 reserve_mb = 5632        # unset: the larger of 5.5 GB or 40% of RAM
 default_app_mb = 512     # unset: chosen by the server's RAM
+disk_mb_per_second = 0   # read and write speed all apps share; 0 means no limit
 
 [routing]
 nginx_lock_path = "/home/frappe/pilot/benches/.nginx.lock"
