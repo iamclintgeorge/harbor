@@ -21,11 +21,12 @@ Harbor runs Docker Compose apps such as n8n, Immich, Jellyfin or your own contai
 - **App store and custom apps**: install from the [Runtipi app store](https://github.com/runtipi/runtipi-appstore), or paste a `docker-compose.yml`. The store says why an app can't be installed
 - **Memory and CPU caps**: each app runs in its own systemd slice, and Harbor reserves the larger of 5.5 GB or 40% of RAM for Frappe, MariaDB and Redis
 - **Desktop apps** (Frappe Box only): programs such as Firefox open as native windows on the box's own screen
+- **Apps share memory**: their limits may add up to more than there is. Harbor warns you, refuses new apps when memory is really full, and says so when an app ran out
 - **Frappe goes first**: apps get only the CPU time Frappe leaves over, and an optional shared disk speed limit keeps database saves fast
 - **Names instead of ports**: `whoami-box.local` on the local network, and `whoami.apps.example.com` over HTTPS with a Let's Encrypt certificate
 - **Live usage and logs**: memory, CPU and container output for each app
 - **Backups**: snapshot an app's settings, data folder and Docker volumes. A restore rolls back if the app doesn't start
-- **Hardware support**: iGPU passthrough for media apps, zram on small servers, and a warning when apps no longer fit the memory budget
+- **Hardware support**: iGPU passthrough for media apps and zram on small servers (apps may move up to a quarter of their memory there)
 
 ## Requirements
 
@@ -129,7 +130,7 @@ browser ─▶ harbor-web (Flask, user harbor, :7100) ─▶ /run/harbor/harbor.
 
 ### What happens on deploy
 
-1. Harbor checks the app's name, variables and limits against the memory budget.
+1. Harbor checks the app's name, variables and limits. It refuses the app if the running ones already use 85% of the memory apps share.
 2. The unprivileged `harbor` user resolves the compose file, so any file it references is read without root.
 3. Harbor refuses unsafe settings: privileged containers, host namespaces, added capabilities, devices, the Docker socket, mounts outside `./data/`, external volumes and networks, and reserved or busy ports.
 4. Harbor writes a new compose file with memory, CPU and process limits and log rotation, then starts it with `docker compose up -d`.

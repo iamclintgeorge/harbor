@@ -21,7 +21,7 @@ from harbor.agent.preferences import PreferenceStore
 from harbor.agent.proxy import ProxyConfig
 from harbor.agent.public import PublicAccess
 from harbor.agent.routing import Router
-from harbor.agent.slices import DiskLimit, Slices
+from harbor.agent.slices import DiskLimit, Memory, Slices
 from harbor.agent.stats import CgroupStats
 from harbor.agent.stream import Stream, StreamLimiter
 from harbor.core.errors import Conflict, Invalid, NotFound, Unavailable
@@ -229,14 +229,13 @@ class Harbor:
         threading.Thread(target=self._finish_deploy, args=(deployment, lock), daemon=True).start()
         return status
 
-    def get_allocated_mb(self, exclude: str | None = None) -> int:
-        return sum(item.config["memory_mb"] for item in self.get_deployments() if item.name != exclude)
+    def get_allocated_mb(self) -> int:
+        return sum(item.config["memory_mb"] for item in self.get_deployments())
 
     def prepare(self) -> None:
         """Run once at agent start: cap all apps together, fail unfinished deploys, rebuild routes."""
         self.apps_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        disk = DiskLimit(str(self.apps_dir), self.settings.budget.disk_mb_per_second)
-        self.slices.ensure_root(self.budget.harbor_mb, self.budget.harbor_cpus, disk)
+        self.apply_limits()
         self.backups.restore_nightly()
         for deployment in self.get_deployments():
             # An OS update on a Frappe Box replaces /etc, and the app limits with it.
@@ -247,6 +246,12 @@ class Harbor:
             self.router.write_pages()
             self.router.certificates.install_renew_hook()
         self.router.sync(self.get_deployments())
+
+    def apply_limits(self) -> None:
+        """Cap all apps together. Also after zram is switched on or off, which changes what they may swap."""
+        disk = DiskLimit(str(self.apps_dir), self.settings.budget.disk_mb_per_second)
+        memory = Memory(self.budget.harbor_mb, self.budget.harbor_swap_mb)
+        self.slices.ensure_root(memory, self.budget.harbor_cpus, disk)
 
     def validate(self, request: DeployRequest) -> dict:
         """Dry run: every check a deploy makes, without writing anything."""
@@ -298,7 +303,7 @@ class Harbor:
         self._check_new(deployment)
         env = validate_env(request.env)
         compose_text = validate_compose_text(request.compose)
-        self.budget.check(request.memory_mb, request.cpus, self.get_allocated_mb(exclude=deployment.name))
+        self.budget.check(request.memory_mb, request.cpus, self.stats.harbor_used_mb)
         resolved = self.docker.resolve(
             deployment.project, deployment.path, compose_text, env, self._parse_user
         )

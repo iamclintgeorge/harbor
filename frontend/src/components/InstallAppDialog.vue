@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { Button, Dialog, ErrorMessage, FormControl, LoadingText, Select, Switch, useCall } from 'frappe-ui'
 import Notice from '@/components/common/Notice.vue'
 import type { Budget, CatalogAppDetail, CatalogField, Deployment, HarborSettings } from '@/types'
+import { getInstallNotice } from '@/memory'
 import { errorMessage, formatMemory } from '@/utils'
 
 const props = defineProps<{ appId: string; budget: Budget | null }>()
@@ -20,6 +21,7 @@ const form = reactive({
   memory: 512,
   cpus: 1,
 })
+const memoryNotice = computed(() => getInstallNotice(props.budget, Number(form.memory)))
 const values = ref<Record<string, string | number | boolean>>({})
 const error = ref('')
 
@@ -51,7 +53,7 @@ function reset(detail: CatalogAppDetail) {
   form.host_port = detail.port
   form.storage_root = NO_STORAGE
   if (props.budget) {
-    form.memory = Math.min(props.budget.default_app_mb, props.budget.free_mb)
+    form.memory = props.budget.default_app_mb
     form.cpus = props.budget.default_app_cpus
   }
   values.value = Object.fromEntries(
@@ -174,11 +176,12 @@ function submit() {
             v-model="form.memory"
             type="number"
             label="Memory (MB)"
-            :description="budget ? `${formatMemory(budget.free_mb)} of Harbor's budget is free.` : ''"
+            :description="budget ? `At most. All apps share ${formatMemory(budget.harbor_mb)}.` : ''"
             required
           />
           <FormControl v-model="form.cpus" type="number" label="CPU cores" required />
         </div>
+        <Notice v-if="memoryNotice" v-bind="memoryNotice" />
         <ErrorMessage :message="error" />
       </template>
     </form>
@@ -191,7 +194,7 @@ function submit() {
           variant="solid"
           label="Install"
           :loading="install.loading"
-          :disabled="!app.data || app.data.problems.length > 0"
+          :disabled="!app.data || app.data.problems.length > 0 || budget?.full"
         />
       </div>
     </template>

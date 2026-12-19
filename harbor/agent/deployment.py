@@ -151,7 +151,7 @@ class Deployment:
         containers = [] if config["status"] == "deploying" else self._containers()
         status = {
             "name": self.name,
-            "status": derive_status(config["status"], containers),
+            "status": self._get_status(config["status"], containers),
             "error": config.get("error", ""),
             "source": config.get("source", "custom"),
             "catalog_app": config.get("catalog_app", ""),
@@ -171,6 +171,13 @@ class Deployment:
         if detail:
             status["log"] = self._log_tail()
             status["compose"] = (self.path / SOURCE_FILE).read_text()
+        return status
+
+    def _get_status(self, stored: str, containers: list[dict]) -> str:
+        status = derive_status(stored, containers)
+        failed = [row["container"] for row in containers if _is_failed(row)]
+        if status == "error" and failed and self.docker.ran_out_of_memory(failed):
+            return "out_of_memory"
         return status
 
     def _containers(self) -> list[dict]:

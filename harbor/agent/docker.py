@@ -70,6 +70,13 @@ class Docker:
             return []
         return _parse_json_rows(result.stdout)
 
+    def ran_out_of_memory(self, containers: list[str]) -> bool:
+        """Whether the kernel stopped one of these stopped containers for its memory."""
+        result = self._run(
+            [self.binary, "inspect", "--format", "{{.State.OOMKilled}}", *containers], timeout=COMMAND_TIMEOUT
+        )
+        return "true" in (result.stdout or "").split()
+
     def get_logs(self, project: str, project_dir: Path, service: str | None, tail: int) -> list[str]:
         result = self.compose(project, project_dir, *_logs_args(service, tail))
         return (result.stdout or "").splitlines()

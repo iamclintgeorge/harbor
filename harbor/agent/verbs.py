@@ -164,14 +164,18 @@ class ZramEnable(Verb):
     args: ClassVar = {"size_percent": Arg(int), "algorithm": Arg(str)}
 
     def run(self, harbor, args):
-        return harbor.hardware.enable_zram(args.get("size_percent", 50), args.get("algorithm", "zstd"))
+        info = harbor.hardware.enable_zram(args.get("size_percent", 50), args.get("algorithm", "zstd"))
+        harbor.apply_limits()
+        return info
 
 
 class ZramDisable(Verb):
     name = "zram_disable"
 
     def run(self, harbor, args):
-        return harbor.hardware.disable_zram()
+        info = harbor.hardware.disable_zram()
+        harbor.apply_limits()
+        return info
 
 
 class Snapshot(Verb):

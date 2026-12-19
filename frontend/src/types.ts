@@ -1,4 +1,4 @@
-export type AppStatus = 'deploying' | 'running' | 'stopped' | 'partial' | 'error'
+export type AppStatus = 'deploying' | 'running' | 'stopped' | 'partial' | 'out_of_memory' | 'error'
 
 export interface Container {
   service: string
@@ -42,7 +42,10 @@ export interface Budget {
   free_mb: number
   default_app_mb: number
   default_app_cpus: number
-  over_budget: boolean
+  // Apps were given more than there is, which is fine until they all want it.
+  overcommitted: boolean
+  // Apps really use nearly all of it, so Harbor refuses new ones.
+  full: boolean
   tier: string
 }
 
@@ -88,6 +91,8 @@ export interface AppStats {
   name: string
   memory_mb: number | null
   memory_limit_mb: number | null
+  // Times the kernel stopped a part of the app for its memory since it started.
+  out_of_memory: number
   cpu_percent: number | null
 }
 

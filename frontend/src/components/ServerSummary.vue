@@ -21,7 +21,7 @@ const serverNote = computed(() => {
       label="Given to apps"
       :hint="`of ${formatMemory(budget.harbor_mb)}`"
       :value="formatMemory(budget.allocated_mb)"
-      :note="`${formatMemory(budget.free_mb)} free for new apps`"
+      :note="budget.overcommitted ? 'More than there is, so apps share' : `${formatMemory(budget.free_mb)} not given out yet`"
     >
       <span class="flex h-7 items-center">
         <span class="flex h-1.5 w-full overflow-hidden rounded-full bg-surface-gray-2">

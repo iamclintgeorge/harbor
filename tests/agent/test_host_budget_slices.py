@@ -4,7 +4,7 @@ import pytest
 
 from harbor.agent.budget import ResourceBudget
 from harbor.agent.host import Host
-from harbor.agent.slices import DiskLimit, Slices
+from harbor.agent.slices import DiskLimit, Memory, Slices
 from harbor.core.errors import HarborError
 from harbor.core.settings import BudgetSettings
 from tests.conftest import FakeHost
@@ -30,7 +30,7 @@ def test_host_reads_proc_and_sys(tmp_path):
 
 @pytest.mark.parametrize(
     ("total_mb", "reserve_mb", "harbor_mb"),
-    [(8192, 5632, 2560), (16384, 6553, 9831), (65536, 26214, 39322), (4096, 5632, 1024)],
+    [(8192, 5632, 2560), (16384, 6553, 9831), (65536, 26214, 39322), (4096, 3072, 1024)],
 )
 def test_budget_keeps_a_reserve_for_frappe(total_mb, reserve_mb, harbor_mb):
     budget = ResourceBudget(FakeHost(total_memory_mb=total_mb), BudgetSettings())
@@ -47,21 +47,23 @@ def test_budget_overrides_and_cpus():
 
 def test_budget_check():
     budget = ResourceBudget(FakeHost(total_memory_mb=8192, cpu_count=4), BudgetSettings())
-    budget.check(512, 1.0, allocated_mb=2000)
-    with pytest.raises(HarborError, match="only 560 MB"):
-        budget.check(1024, 1.0, allocated_mb=2000)
+    budget.check(2048, 1.0, used_mb=2000)
+    with pytest.raises(HarborError, match="all apps together get 2560 MB"):
+        budget.check(4096, 1.0, used_mb=0)
+    with pytest.raises(HarborError, match="Stop one"):
+        budget.check(64, 1.0, used_mb=2200)
     with pytest.raises(HarborError, match="at least"):
-        budget.check(10, 1.0, allocated_mb=0)
+        budget.check(10, 1.0, used_mb=None)
     with pytest.raises(HarborError, match="CPU"):
-        budget.check(512, 8.0, allocated_mb=0)
+        budget.check(512, 8.0, used_mb=None)
     assert budget.to_dict(2000)["free_mb"] == 560
 
 
 def test_slices_write_units_and_reload_only_on_change(tmp_path):
     calls = []
     slices = Slices(str(tmp_path), True, runner=lambda argv, **_: calls.append(argv))
-    slices.ensure_root(2560, 3.0)
-    slices.ensure_root(2560, 3.0)
+    slices.ensure_root(Memory(2560), 3.0)
+    slices.ensure_root(Memory(2560), 3.0)
     root = (tmp_path / "harbor.slice").read_text()
     assert "MemoryMax=2560M" in root and "CPUQuota=300%" in root and "CPUWeight=idle" in root
     assert "BandwidthMax" not in root
@@ -75,17 +77,17 @@ def test_slices_write_units_and_reload_only_on_change(tmp_path):
 
 def test_disk_limit_caps_reads_and_writes_of_all_apps(tmp_path):
     slices = Slices(str(tmp_path), True, runner=lambda *_, **__: None)
-    slices.ensure_root(2560, 3.0, DiskLimit("/var/lib/harbor/apps", 40))
+    slices.ensure_root(Memory(2560), 3.0, DiskLimit("/var/lib/harbor/apps", 40))
     root = (tmp_path / "harbor.slice").read_text()
     assert "IOReadBandwidthMax=/var/lib/harbor/apps 40M" in root
     assert "IOWriteBandwidthMax=/var/lib/harbor/apps 40M" in root
-    slices.ensure_root(2560, 3.0, DiskLimit("/var/lib/harbor/apps", 0))
+    slices.ensure_root(Memory(2560), 3.0, DiskLimit("/var/lib/harbor/apps", 0))
     assert "IOWriteBandwidthMax=\n" in (tmp_path / "harbor.slice").read_text()
 
 
 def test_disabled_slices_do_nothing(tmp_path):
     slices = Slices(str(tmp_path), False, runner=lambda *_, **__: pytest.fail("ran systemctl"))
-    slices.ensure_root(1024, 1.0)
+    slices.ensure_root(Memory(1024), 1.0)
     assert slices.write_app("web", 512, 1.0) is None
     assert list(tmp_path.iterdir()) == []
 
@@ -97,3 +99,11 @@ def test_lan_ip_stays_the_same_while_the_machine_has_it(monkeypatch):
     assert host.lan_ip == host.lan_ip == "127.0.0.1"
     monkeypatch.setattr("harbor.agent.host._is_own_address", lambda address: False)
     assert host.lan_ip == "127.0.0.2"
+
+
+def test_only_zram_lets_apps_swap_and_only_a_quarter():
+    host = FakeHost(total_memory_mb=8192)
+    budget = ResourceBudget(host, BudgetSettings())
+    assert budget.harbor_swap_mb == 0
+    host.has_zram = True
+    assert budget.harbor_swap_mb == 640

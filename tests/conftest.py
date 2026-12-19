@@ -54,6 +54,7 @@ class FakeRunner:
     options: list[dict] = field(default_factory=list)
     nginx_dump: str = PILOT_NGINX_DUMP
     letsencrypt_dir: str = ""
+    oom_killed: bool = False
     issued: dict[str, list[str]] = field(default_factory=dict)
     volumes: dict[str, str] = field(default_factory=dict)
 
@@ -99,6 +100,7 @@ class FakeRunner:
             "nginx-T": lambda: self.nginx_dump,
             "config": lambda: json.dumps(self.resolved),
             "logs": lambda: "2026-12-04T10:00:00Z whoami-1 | GET /\n2026-12-04T10:00:01Z whoami-1 | GET /favicon.ico\n",
+            "inspect": lambda: str(self.oom_killed).lower(),
             "ps": lambda: "\n".join(json.dumps(row) for row in self.containers),
         }
         if command in answers:

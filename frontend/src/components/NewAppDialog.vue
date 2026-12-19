@@ -3,6 +3,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button, Dialog, ErrorMessage, FormControl, Select, TextInput, useCall } from 'frappe-ui'
 import type { Budget, Deployment, HarborSettings, ValidationResult } from '@/types'
+import Notice from '@/components/common/Notice.vue'
+import { getInstallNotice } from '@/memory'
 import { errorMessage, formatMemory, lanHostname } from '@/utils'
 
 const props = defineProps<{ budget: Budget | null }>()
@@ -29,7 +31,7 @@ watch(open, (isOpen) => {
   settings.reload()
   error.value = ''
   if (!props.budget) return
-  form.memory = Math.min(props.budget.default_app_mb, props.budget.free_mb)
+  form.memory = props.budget.default_app_mb
   form.cpus = props.budget.default_app_cpus
 })
 // The service list belongs to the compose file it came from.
@@ -39,8 +41,9 @@ watch(() => form.compose, () => {
 })
 
 const memoryHelp = computed(() =>
-  props.budget ? `${formatMemory(props.budget.free_mb)} of Harbor's budget is free.` : '',
+  props.budget ? `At most. All apps share ${formatMemory(props.budget.harbor_mb)}.` : '',
 )
+const memoryNotice = computed(() => getInstallNotice(props.budget, Number(form.memory)))
 const canRoute = computed(() => Boolean(settings.data?.nginx && settings.data.lan_enabled))
 const targets = computed(() => [
   { label: 'No hostname, use published ports', value: NO_PROXY },
@@ -152,6 +155,7 @@ function findPorts() {
         <FormControl v-model="form.memory" type="number" label="Memory (MB)" :description="memoryHelp" required />
         <FormControl v-model="form.cpus" type="number" label="CPU cores" description="Can be a fraction, like 0.5." required />
       </div>
+      <Notice v-if="memoryNotice" v-bind="memoryNotice" />
       <ErrorMessage :message="error" />
     </form>
     <template #actions>

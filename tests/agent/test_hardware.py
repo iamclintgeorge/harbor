@@ -72,16 +72,19 @@ def test_cgroup_v1_host_only_answers_ping_and_hardware(harbor, host):
     assert dispatcher.dispatch({"verb": "ping"})["ok"] and dispatcher.dispatch({"verb": "hardware"})["ok"]
 
 
-def test_over_budget_after_the_host_shrank(harbor, host):
+def test_apps_may_share_more_than_there_is_until_memory_is_really_full(harbor, host, monkeypatch):
     deploy(harbor, memory_mb=4096)
     wait_until_settled(harbor, "whoami")
     host.total_memory_mb = 8192
     budget = harbor.get_budget()
-    assert budget["over_budget"] is True and budget["free_mb"] == 0
+    assert budget["overcommitted"] is True and budget["free_mb"] == 0 and budget["full"] is False
     harbor.docker.runner.resolved["services"]["whoami"]["ports"] = []
+    deploy(harbor, name="second", memory_mb=64)
+    wait_until_settled(harbor, "second")
+    monkeypatch.setattr(type(harbor.stats), "harbor_used_mb", 2400)
     with pytest.raises(HarborError) as error:
-        deploy(harbor, name="second", memory_mb=64)
-    assert error.value.code == "over_budget"
+        deploy(harbor, name="third", memory_mb=64)
+    assert error.value.code == "memory_full"
     assert harbor.deployment("whoami").config["status"] == "running"  # never stopped by Harbor
 
 

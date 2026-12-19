@@ -37,6 +37,13 @@ const details = computed(() => [
   <div class="flex flex-col gap-4">
     <Notice v-if="app.error" theme="red" title="Something went wrong" :description="app.error" />
 
+    <Notice
+      v-if="app.status === 'out_of_memory' || usage?.out_of_memory"
+      :theme="app.status === 'out_of_memory' ? 'red' : 'amber'"
+      :title="app.status === 'out_of_memory' ? 'Stopped: ran out of memory' : 'This app ran out of memory and was restarted'"
+      :description="`It needed more than its ${formatMemory(app.memory_mb)} limit, or all apps together were out of memory. Stop another app, or install it again with a higher limit.`"
+    />
+
     <section class="grid gap-3 sm:grid-cols-2 md:gap-4 lg:grid-cols-4">
       <StatCard label="Address" :value="addresses[0]?.label ?? 'No published ports'" :note="addresses.length > 1 ? `${addresses.length - 1} more` : 'Opens in a new tab'">
         <template #value>

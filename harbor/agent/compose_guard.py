@@ -5,6 +5,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from harbor.agent.budget import get_swap_mb
 from harbor.core.errors import Invalid
 
 FORBIDDEN_SERVICE_KEYS = {
@@ -59,7 +60,8 @@ class ComposeGuard:
         for service in guarded["services"].values():
             service.get("deploy", {}).pop("resources", None)
             service["mem_limit"] = f"{limits.memory_mb}m"
-            service["memswap_limit"] = f"{limits.memory_mb}m"
+            # Docker counts memory and swap together here.
+            service["memswap_limit"] = f"{limits.memory_mb + get_swap_mb(limits.memory_mb)}m"
             service["cpus"] = limits.cpus
             service["pids_limit"] = PIDS_LIMIT
             service["logging"] = copy.deepcopy(LOG_OPTIONS)

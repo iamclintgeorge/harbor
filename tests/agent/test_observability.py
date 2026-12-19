@@ -36,6 +36,7 @@ def test_missing_slice_reads_as_none(tmp_path):
         "name": "whoami",
         "memory_mb": None,
         "memory_limit_mb": None,
+        "out_of_memory": 0,
         "cpu_percent": None,
     }
 
@@ -58,7 +59,8 @@ def test_app_slice_name_keeps_hyphens_flat(tmp_path):
 
 def test_budget_reports_harbor_usage(harbor, cgroup_root):
     (cgroup_root / "harbor.slice").mkdir(parents=True)
-    (cgroup_root / "harbor.slice/memory.current").write_text(str(300 * 1024 * 1024))
+    (cgroup_root / "harbor.slice/memory.current").write_text(str(400 * 1024 * 1024))
+    (cgroup_root / "harbor.slice/memory.stat").write_text(f"anon 1\ninactive_file {100 * 1024 * 1024}\n")
     budget = harbor.get_budget()
     assert budget["used_mb"] == 300 and budget["available_mb"] == 9000
 
@@ -144,3 +146,12 @@ def test_stream_limit():
 
 def _popen(command: str) -> subprocess.Popen:
     return subprocess.Popen(["sh", "-c", command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
+
+
+def test_an_app_the_kernel_stopped_for_its_memory_says_so(harbor, runner):
+    deploy(harbor)
+    wait_until_settled(harbor, "whoami")
+    runner.containers = [{"Service": "whoami", "Name": "whoami-1", "State": "exited", "ExitCode": 137}]
+    assert harbor.deployment("whoami").get_status()["status"] == "error"
+    runner.oom_killed = True
+    assert harbor.deployment("whoami").get_status()["status"] == "out_of_memory"

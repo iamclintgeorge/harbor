@@ -7,6 +7,7 @@ export const APP_STATUS: Record<AppStatus, StatusInfo> = {
   deploying: { label: 'Deploying', dot: 'bg-surface-blue-8', theme: 'blue' },
   partial: { label: 'Partly running', dot: 'bg-surface-amber-8', theme: 'amber' },
   stopped: { label: 'Stopped', dot: 'bg-surface-gray-5', theme: 'gray' },
+  out_of_memory: { label: 'Stopped: ran out of memory', dot: 'bg-surface-red-8', theme: 'red' },
   error: { label: 'Error', dot: 'bg-surface-red-8', theme: 'red' },
 }
 

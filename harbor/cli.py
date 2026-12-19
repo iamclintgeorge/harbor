@@ -31,7 +31,19 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 130
     _print(arguments, result)
+    if arguments.verb == "deploy":
+        _warn_if_overcommitted(client)
     return 0
+
+
+def _warn_if_overcommitted(client: AgentClient) -> None:
+    budget = client.call("budget")
+    if budget["overcommitted"]:
+        print(
+            f"Warning: your apps may ask for {budget['allocated_mb']} MB but share {budget['harbor_mb']} MB. "
+            "If they all need it at once, the server stops one of them. Frappe is not affected.",
+            file=sys.stderr,
+        )
 
 
 def _get_services() -> DevServer | SystemdServices:

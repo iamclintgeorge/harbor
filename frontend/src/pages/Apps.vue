@@ -122,10 +122,10 @@ onBeforeUnmount(() => window.clearInterval(timer))
   <div class="space-y-4 px-3 pb-10 pt-4 md:px-4">
     <Notice v-if="agentProblem" theme="red" title="Harbor can't deploy apps yet" :description="agentProblem" />
     <Notice
-      v-if="budget.data?.over_budget"
-      theme="amber"
-      title="Apps have more memory than this server can give them"
-      :description="`Apps were given ${formatMemory(budget.data.allocated_mb)} but Harbor's budget here is ${formatMemory(budget.data.harbor_mb)}. Apps keep running, but new ones can't be added until you stop or shrink some.`"
+      v-if="budget.data?.full"
+      theme="red"
+      title="Apps are almost out of memory"
+      :description="`They use ${formatMemory(budget.data.used_mb ?? 0)} of the ${formatMemory(budget.data.harbor_mb)} they share. If they need more, the server stops one of them. Stop an app you don't need; new ones can't be added until then.`"
     />
     <Notice
       v-if="hardware.data?.zram.suggested"

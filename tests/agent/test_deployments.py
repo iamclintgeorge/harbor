@@ -89,7 +89,7 @@ def test_port_taken_by_another_app(harbor):
 
 def test_budget_and_name_conflicts(harbor, host):
     host.total_memory_mb = 8192
-    with pytest.raises(HarborError, match="budget"):
+    with pytest.raises(HarborError, match="all apps together get"):
         deploy(harbor, memory_mb=4096)
     deploy(harbor)
     wait_until_settled(harbor, "whoami")

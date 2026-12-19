@@ -118,7 +118,7 @@ def test_apply_limits_adds_guardrails_without_mutating_input(guard):
     guarded = guard.apply_limits(original, "harbor-web", Limits(512, 1.5, "harbor-web.slice"))
     service = guarded["services"]["web"]
     assert guarded["name"] == "harbor-web"
-    assert service["mem_limit"] == service["memswap_limit"] == "512m"
+    assert (service["mem_limit"], service["memswap_limit"]) == ("512m", "640m")
     assert service["cpus"] == 1.5
     assert service["pids_limit"] == 512
     assert service["logging"] == {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}
